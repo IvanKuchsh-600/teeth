@@ -1,0 +1,45 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>Техники</h1>
+  <span class="muted">Должны всего: <strong class="warn">{{money .TotalDebt}}</strong></span>
+</div>
+
+<section class="card">
+  {{if .Technicians}}
+  <div class="table-scroll">
+  <table>
+    <thead>
+      <tr><th>Имя</th><th>Телефон</th><th class="num">Работ на сумму</th><th class="num">Оплачено</th><th class="num">Долг</th></tr>
+    </thead>
+    <tbody>
+    {{range .Technicians}}
+      <tr>
+        <td><a href="/technicians/{{.ID}}">{{.Name}}</a></td>
+        <td class="nowrap">{{.Phone}}</td>
+        <td class="num nowrap">{{money .Accrued}}</td>
+        <td class="num nowrap">{{money .Paid}}</td>
+        <td class="num nowrap">
+          {{if positive .Debt}}<span class="warn">{{money .Debt}}</span>
+          {{else if negative .Debt}}<span class="ok">аванс {{money (neg .Debt)}}</span>
+          {{else}}<span class="muted">0 ₸</span>{{end}}
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <p class="muted">Пока нет ни одного техника. Добавьте первого ниже или прямо при приёме работы.</p>
+  {{end}}
+</section>
+
+<section class="card narrow">
+  <h2>Добавить техника</h2>
+  <form method="post" action="/technicians" class="form">
+    <label>Имя <input name="name" required maxlength="100"></label>
+    <label>Телефон <input name="phone" maxlength="50" inputmode="tel"></label>
+    <label>Заметка <input name="note" maxlength="500"></label>
+    <div class="actions"><button class="btn primary">Добавить</button></div>
+  </form>
+</section>
+{{end}}

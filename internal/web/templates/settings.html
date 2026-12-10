@@ -1,0 +1,26 @@
+{{define "content"}}
+<div class="page-head"><h1>Цены на работы</h1></div>
+
+{{if .Saved}}<div class="alert ok">Цена сохранена.</div>{{end}}
+
+<section class="card narrow">
+  <p class="muted">Новая цена применяется только к работам, принятым после изменения. Уже записанные работы считаются по старой цене.</p>
+  <table>
+    <thead><tr><th>Вид работы</th><th>Цена за единицу, ₸</th><th>Активен</th><th></th></tr></thead>
+    <tbody>
+    {{range .Services}}
+      <tr>
+        <td>{{.Name}}</td>
+        <td colspan="3">
+          <form method="post" action="/settings/services/{{.ID}}" class="inline-form">
+            <input name="price" value="{{.UnitPrice.Int}}" inputmode="numeric" required class="price-input">
+            <label class="check"><input type="checkbox" name="active" value="1" {{if .Active}}checked{{end}}> да</label>
+            <button class="btn small">Сохранить</button>
+          </form>
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}

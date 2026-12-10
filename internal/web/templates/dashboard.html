@@ -1,0 +1,80 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>{{weekday .Date}}, {{date .Date}}</h1>
+  <form class="date-nav" method="get" action="/">
+    <a class="btn ghost" href="/?date={{iso .Prev}}" title="Предыдущий день">←</a>
+    <input type="date" name="date" value="{{iso .Date}}" onchange="this.form.submit()">
+    <a class="btn ghost" href="/?date={{iso .Next}}" title="Следующий день">→</a>
+    {{if not .IsToday}}<a class="btn ghost" href="/">Сегодня</a>{{end}}
+  </form>
+</div>
+
+{{if .Saved}}<div class="alert ok">Работа сохранена. <a href="/orders/new?date={{iso .Date}}">Принять ещё →</a></div>{{end}}
+
+<section class="stats">
+  <div class="stat">
+    <span class="label">Принято работ за день</span>
+    <span class="value">{{money .Day.Work}}</span>
+    <span class="hint">{{.Day.Units}} ед.</span>
+  </div>
+  <div class="stat">
+    <span class="label">Получено денег за день</span>
+    <span class="value ok">{{money .Day.Paid}}</span>
+  </div>
+  <div class="stat">
+    <span class="label">{{monthLabel .Date}}: работ на сумму</span>
+    <span class="value">{{money .Month.Work}}</span>
+    <span class="hint">{{.Month.Units}} ед. · получено {{money .Month.Paid}}</span>
+  </div>
+  <div class="stat">
+    <span class="label">Техники должны всего</span>
+    <span class="value warn">{{money .TotalDebt}}</span>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>По видам работ за день</h2>
+    {{if .Day.ByService}}
+    <table>
+      <tbody>
+      {{range .Day.ByService}}
+        <tr><td>{{.ServiceName}}</td><td class="num">{{.Quantity}} ед.</td><td class="num nowrap">{{money .Amount}}</td></tr>
+      {{end}}
+      </tbody>
+      <tfoot><tr><td>Всего</td><td class="num">{{.Day.Units}} ед.</td><td class="num nowrap">{{money .Day.Work}}</td></tr></tfoot>
+    </table>
+    {{else}}
+    <p class="muted">За этот день работ нет.</p>
+    {{end}}
+  </section>
+
+  <section class="card">
+    <h2>Должники</h2>
+    {{if .Debtors}}
+    <table>
+      <tbody>
+      {{range .Debtors}}
+        <tr><td><a href="/technicians/{{.ID}}">{{.Name}}</a></td><td class="num nowrap warn">{{money .Debt}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="muted">Никто не должен.</p>
+    {{end}}
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Работы за день</h2>
+    <a class="btn primary" href="/orders/new?date={{iso .Date}}">+ Принять работу</a>
+  </div>
+  {{template "orders_table" .Orders}}
+</section>
+
+<section class="card">
+  <h2>Оплаты за день</h2>
+  {{template "payments_table" .Payments}}
+</section>
+{{end}}

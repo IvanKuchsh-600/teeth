@@ -1,0 +1,46 @@
+package store
+
+import (
+	"context"
+
+	"projectzybi/internal/domain"
+)
+
+// Summary считает итоги за период: работы по видам и полученные деньги.
+func (s *Store) Summary(ctx context.Context, f domain.Filter) (domain.Summary, error) {
+	sum := domain.Summary{From: f.From, To: f.To}
+
+	rows, err := s.pool.Query(ctx, `
+		SELECT s.id, s.name, SUM(oi.quantity)::bigint, SUM(oi.quantity * oi.unit_price)::bigint
+		  FROM order_items oi
+		  JOIN orders o   ON o.id = oi.order_id
+		  JOIN services s ON s.id = oi.service_id
+		 WHERE o.received_on BETWEEN $1 AND $2
+		   AND ($3::bigint = 0 OR o.technician_id = $3)
+		 GROUP BY s.id, s.name
+		 ORDER BY s.id`, f.From, f.To, f.TechnicianID)
+	if err != nil {
+		return sum, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var st domain.ServiceTotal
+		var qty int64
+		if err := rows.Scan(&st.ServiceID, &st.ServiceName, &qty, &st.Amount); err != nil {
+			return sum, err
+		}
+		st.Quantity = int(qty)
+		sum.ByService = append(sum.ByService, st)
+		sum.Units += st.Quantity
+		sum.Work += st.Amount
+	}
+	if err := rows.Err(); err != nil {
+		return sum, err
+	}
+
+	err = s.pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(amount), 0)::bigint FROM payments
+		 WHERE paid_on BETWEEN $1 AND $2
+		   AND ($3::bigint = 0 OR technician_id = $3)`, f.From, f.To, f.TechnicianID).Scan(&sum.Paid)
+	return sum, err
+}

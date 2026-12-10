@@ -1,0 +1,72 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>{{.Tech.Name}}</h1>
+    {{if .Tech.Phone}}<div class="muted">{{.Tech.Phone}}</div>{{end}}
+    {{if .Tech.Note}}<div class="muted small">{{.Tech.Note}}</div>{{end}}
+  </div>
+  <a class="btn primary" href="/orders/new?technician_id={{.Tech.ID}}">+ Принять работу</a>
+</div>
+
+<section class="stats">
+  <div class="stat">
+    <span class="label">Долг на сегодня</span>
+    {{if negative .Tech.Debt}}
+      <span class="value ok">аванс {{money (neg .Tech.Debt)}}</span>
+    {{else}}
+      <span class="value {{if positive .Tech.Debt}}warn{{end}}">{{money .Tech.Debt}}</span>
+    {{end}}
+    <span class="hint">за всё время: работ {{money .Tech.Accrued}}, оплачено {{money .Tech.Paid}}</span>
+  </div>
+  <div class="stat">
+    <span class="label">{{monthLabel .Month}}: работ на сумму</span>
+    <span class="value">{{money .Summary.Work}}</span>
+    <span class="hint">{{range $i, $s := .Summary.ByService}}{{if $i}} · {{end}}{{$s.ServiceName}} {{$s.Quantity}} ед.{{else}}нет работ{{end}}</span>
+  </div>
+  <div class="stat">
+    <span class="label">{{monthLabel .Month}}: оплачено</span>
+    <span class="value ok">{{money .Summary.Paid}}</span>
+  </div>
+</section>
+
+<section class="card narrow">
+  <h2>Принять оплату</h2>
+  <form method="post" action="/technicians/{{.Tech.ID}}/payments" class="form">
+    <input type="hidden" name="return" value="{{.Orders.Return}}">
+    <div class="row-2">
+      <label>Сумма, ₸ <input name="amount" required inputmode="numeric" value="{{if positive .SuggestPay}}{{.SuggestPay.Int}}{{end}}" placeholder="например, 11000"></label>
+      <label>Дата <input type="date" name="date" value="{{iso .Today}}" required></label>
+    </div>
+    <label>Комментарий <input name="note" maxlength="500" placeholder="например, расчёт за ноябрь"></label>
+    <div class="actions"><button class="btn primary">Записать оплату</button></div>
+  </form>
+</section>
+
+<div class="page-head">
+  <h2>{{monthLabel .Month}}</h2>
+  <div class="date-nav">
+    <a class="btn ghost" href="/technicians/{{.Tech.ID}}?month={{month .PrevMonth}}">← {{monthLabel .PrevMonth}}</a>
+    <a class="btn ghost" href="/technicians/{{.Tech.ID}}?month={{month .NextMonth}}">{{monthLabel .NextMonth}} →</a>
+  </div>
+</div>
+
+<section class="card">
+  <h2>Работы</h2>
+  {{template "orders_table" .Orders}}
+</section>
+
+<section class="card">
+  <h2>Оплаты</h2>
+  {{template "payments_table" .Payments}}
+</section>
+
+<details class="card narrow">
+  <summary>Изменить данные техника</summary>
+  <form method="post" action="/technicians/{{.Tech.ID}}/edit" class="form">
+    <label>Имя <input name="name" value="{{.Tech.Name}}" required maxlength="100"></label>
+    <label>Телефон <input name="phone" value="{{.Tech.Phone}}" maxlength="50" inputmode="tel"></label>
+    <label>Заметка <input name="note" value="{{.Tech.Note}}" maxlength="500"></label>
+    <div class="actions"><button class="btn primary">Сохранить</button></div>
+  </form>
+</details>
+{{end}}

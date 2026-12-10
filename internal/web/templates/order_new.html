@@ -1,0 +1,75 @@
+{{define "content"}}
+<div class="page-head"><h1>Принять работу</h1></div>
+
+{{if .Error}}<div class="alert error">{{.Error}}</div>{{end}}
+
+<form method="post" action="/orders" class="card form narrow" id="order-form">
+  <div class="row-2">
+    <label>Техник
+      <select name="technician_id" id="technician">
+        <option value="">— выберите —</option>
+        {{range .Technicians}}<option value="{{.ID}}" {{if eq .ID $.Form.TechnicianID}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+    </label>
+    <label>…или новый техник
+      <input name="new_technician" id="new-technician" value="{{.Form.NewTechnician}}" placeholder="Имя нового техника" autocomplete="off">
+    </label>
+  </div>
+
+  <label>Дата приёма
+    <input type="date" name="date" value="{{.Form.Date}}" required>
+  </label>
+
+  <fieldset>
+    <legend>Количество зубов</legend>
+    {{range .Services}}
+    <label class="qty-row">
+      <span>{{.Name}} <span class="muted">· {{money .UnitPrice}} за ед.</span></span>
+      <input type="number" min="0" max="1000" step="1" inputmode="numeric" class="qty"
+             name="qty_{{.ID}}" value="{{index $.Form.Qty .ID}}" data-price="{{.UnitPrice.Int}}" placeholder="0">
+    </label>
+    {{else}}
+    <p class="muted">Нет активных видов работ. Включите их на странице <a href="/settings">«Цены»</a>.</p>
+    {{end}}
+  </fieldset>
+
+  <div class="total-line">Итого: <strong id="total">0 ₸</strong></div>
+
+  <label class="check">
+    <input type="checkbox" name="paid_now" value="1" {{if .Form.PaidNow}}checked{{end}}>
+    Оплачено сразу (деньги оставили вместе с работой)
+  </label>
+
+  <label>Комментарий
+    <input name="note" value="{{.Form.Note}}" maxlength="500" placeholder="необязательно">
+  </label>
+
+  <div class="actions">
+    <button class="btn primary">Сохранить</button>
+    <a class="btn ghost" href="/">Отмена</a>
+  </div>
+</form>
+
+<script>
+(function () {
+  var inputs = document.querySelectorAll('.qty');
+  var out = document.getElementById('total');
+  function fmt(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₸'; }
+  function update() {
+    var sum = 0;
+    inputs.forEach(function (i) {
+      var q = parseInt(i.value, 10);
+      if (q > 0) sum += q * parseInt(i.dataset.price, 10);
+    });
+    out.textContent = fmt(sum);
+  }
+  inputs.forEach(function (i) { i.addEventListener('input', update); });
+  update();
+
+  var sel = document.getElementById('technician');
+  var fresh = document.getElementById('new-technician');
+  sel.addEventListener('change', function () { if (sel.value) fresh.value = ''; });
+  fresh.addEventListener('input', function () { if (fresh.value) sel.value = ''; });
+})();
+</script>
+{{end}}

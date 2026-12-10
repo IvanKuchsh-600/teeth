@@ -1,0 +1,131 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Zybi CRM</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="/">Zybi CRM</a>
+    <nav>
+      <a href="/" {{if eq .Nav "dashboard"}}class="active"{{end}}>Сводка</a>
+      <a href="/orders/new" {{if eq .Nav "order"}}class="active"{{end}}>Принять работу</a>
+      <a href="/technicians" {{if eq .Nav "technicians"}}class="active"{{end}}>Техники</a>
+      <a href="/settings" {{if eq .Nav "settings"}}class="active"{{end}}>Цены</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+{{template "content" .}}
+</main>
+</body>
+</html>{{end}}
+
+{{define "orders_table"}}
+{{if .Orders}}
+<div class="table-scroll">
+<table>
+  <thead>
+    <tr>
+      <th>Дата</th>
+      {{if .ShowTech}}<th>Техник</th>{{end}}
+      <th>Работы</th>
+      <th class="num">Сумма</th>
+      <th>Оплата</th>
+      <th>Статус</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+  {{range .Orders}}
+    <tr>
+      <td class="nowrap">{{date .ReceivedOn}}</td>
+      {{if $.ShowTech}}<td><a href="/technicians/{{.TechnicianID}}">{{.TechnicianName}}</a></td>{{end}}
+      <td>
+        {{range $i, $it := .Items}}{{if $i}}<br>{{end}}{{$it.ServiceName}} × {{$it.Quantity}} <span class="muted small">по {{money $it.UnitPrice}}</span>{{end}}
+        {{if .Note}}<div class="muted small">{{.Note}}</div>{{end}}
+      </td>
+      <td class="num nowrap">{{money .Total}}</td>
+      <td>{{if .PaidImmediately}}<span class="badge ok">сразу</span>{{else}}<span class="badge">в счёт</span>{{end}}</td>
+      <td>
+        <form method="post" action="/orders/{{.ID}}/status">
+          <input type="hidden" name="return" value="{{$.Return}}">
+          {{$cur := .Status}}
+          <select name="status" onchange="this.form.submit()" class="status-{{.Status}}">
+            {{range $.Statuses}}<option value="{{.}}" {{if eq . $cur}}selected{{end}}>{{.Label}}</option>{{end}}
+          </select>
+          <noscript><button class="btn small">OK</button></noscript>
+        </form>
+      </td>
+      <td>
+        <form method="post" action="/orders/{{.ID}}/delete" onsubmit="return confirm('Удалить эту работу? Если её оплатили сразу, эта оплата тоже удалится.')">
+          <input type="hidden" name="return" value="{{$.Return}}">
+          <button class="btn-icon" title="Удалить">✕</button>
+        </form>
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td colspan="{{if .ShowTech}}3{{else}}2{{end}}">Итого</td>
+      <td class="num nowrap">{{money .Total}}</td>
+      <td colspan="3"></td>
+    </tr>
+  </tfoot>
+</table>
+</div>
+{{else}}
+<p class="muted">Работ нет.</p>
+{{end}}
+{{end}}
+
+{{define "payments_table"}}
+{{if .Payments}}
+<div class="table-scroll">
+<table>
+  <thead>
+    <tr>
+      <th>Дата</th>
+      {{if .ShowTech}}<th>Техник</th>{{end}}
+      <th class="num">Сумма</th>
+      <th>Комментарий</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+  {{range .Payments}}
+    <tr>
+      <td class="nowrap">{{date .PaidOn}}</td>
+      {{if $.ShowTech}}<td><a href="/technicians/{{.TechnicianID}}">{{.TechnicianName}}</a></td>{{end}}
+      <td class="num nowrap">{{money .Amount}}</td>
+      <td>{{.Note}}</td>
+      <td>
+        {{if .OrderID}}
+          <span class="muted small" title="Удаляется вместе с работой">при сдаче</span>
+        {{else}}
+        <form method="post" action="/payments/{{.ID}}/delete" onsubmit="return confirm('Удалить эту оплату?')">
+          <input type="hidden" name="return" value="{{$.Return}}">
+          <button class="btn-icon" title="Удалить">✕</button>
+        </form>
+        {{end}}
+      </td>
+    </tr>
+  {{end}}
+  </tbody>
+  <tfoot>
+    <tr>
+      <td colspan="{{if .ShowTech}}2{{else}}1{{end}}">Итого</td>
+      <td class="num nowrap">{{money .Total}}</td>
+      <td colspan="2"></td>
+    </tr>
+  </tfoot>
+</table>
+</div>
+{{else}}
+<p class="muted">Оплат нет.</p>
+{{end}}
+{{end}}
