@@ -36,10 +36,10 @@ type Repository interface {
 
 	CreateOrder(ctx context.Context, n domain.NewOrder) (int64, error)
 	ListOrders(ctx context.Context, f domain.Filter) ([]domain.Order, error)
-	UpdateOrderStatus(ctx context.Context, id int64, st domain.OrderStatus) error
+	SetOrdersPaid(ctx context.Context, ids []int64, method domain.PaymentMethod, paidOn time.Time) error
+	SetOrdersUnpaid(ctx context.Context, ids []int64) error
 	DeleteOrder(ctx context.Context, id int64) error
 
-	CreatePayment(ctx context.Context, p domain.NewPayment) (int64, error)
 	ListPayments(ctx context.Context, f domain.Filter) ([]domain.Payment, error)
 	DeletePayment(ctx context.Context, id int64) error
 
@@ -85,14 +85,13 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /orders/new", s.newOrder)
 	mux.HandleFunc("POST /orders", s.createOrder)
-	mux.HandleFunc("POST /orders/{id}/status", s.orderStatus)
+	mux.HandleFunc("POST /orders/payment", s.setOrdersPayment)
 	mux.HandleFunc("POST /orders/{id}/delete", s.deleteOrder)
 
 	mux.HandleFunc("GET /technicians", s.technicians)
 	mux.HandleFunc("POST /technicians", s.createTechnician)
 	mux.HandleFunc("GET /technicians/{id}", s.technician)
 	mux.HandleFunc("POST /technicians/{id}/edit", s.updateTechnician)
-	mux.HandleFunc("POST /technicians/{id}/payments", s.createPayment)
 	mux.HandleFunc("POST /payments/{id}/delete", s.deletePayment)
 
 	mux.HandleFunc("GET /settings", s.settings)

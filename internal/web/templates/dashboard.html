@@ -10,13 +10,12 @@
 </div>
 
 {{if .Saved}}<div class="alert ok">Работа сохранена. <a href="/orders/new?date={{iso .Date}}">Принять ещё →</a></div>{{end}}
-{{if .PaidSaved}}<div class="alert ok">Оплата записана.</div>{{end}}
 
 <section class="stats">
   <div class="stat">
     <span class="label">Принято работ за день</span>
     <span class="value">{{money .Day.Work}}</span>
-    <span class="hint">{{.Day.Units}} ед.</span>
+    <span class="hint">{{.Day.Units}} ед.{{if positive .Day.WorkUnpaid}} · не оплачено {{money .Day.WorkUnpaid}}{{end}}</span>
   </div>
   <div class="stat">
     <span class="label">Получено денег за день</span>
@@ -26,12 +25,12 @@
   <div class="stat">
     <span class="label">{{monthLabel .Date}}: работ на сумму</span>
     <span class="value">{{money .Month.Work}}</span>
-    <span class="hint">{{.Month.Units}} ед. · получено {{money .Month.Paid}}</span>
+    <span class="hint">оплачено {{money .Month.WorkPaid}} · не оплачено {{money .Month.WorkUnpaid}}</span>
   </div>
   <div class="stat">
     <span class="label">Должники (срок прошёл)</span>
     <span class="value warn">{{money .TotalOverdue}}</span>
-    <span class="hint">ещё ждём оплату: {{money .TotalPending}}</span>
+    {{if positive .TotalPending}}<span class="hint">ещё не оплачено, срок не наступил: {{money .TotalPending}}</span>{{end}}
   </div>
 </section>
 
@@ -59,35 +58,14 @@
       <tbody>
       {{range .Debtors}}
         <tr>
-          <td><a href="/technicians/{{.ID}}">{{.Name}}</a> <span class="muted small">· {{.Billing.Label | lower}}</span></td>
+          <td><a href="/technicians/{{.ID}}?unpaid=1">{{.Name}}</a> <span class="muted small">· {{.Billing.Label | lower}}</span></td>
           <td class="num nowrap warn">{{money .Overdue}}</td>
-          {{if $.IsToday}}<td>{{template "quick_pay" .}}</td>{{end}}
         </tr>
       {{end}}
       </tbody>
     </table>
     {{else}}
     <p class="muted">Должников нет.</p>
-    {{end}}
-
-    {{if .Waiting}}
-    <h3>Ждём оплату</h3>
-    <table>
-      <tbody>
-      {{range .Waiting}}
-        <tr>
-          <td><a href="/technicians/{{.ID}}">{{.Name}}</a></td>
-          <td class="muted small nowrap">{{if eq .Billing "monthly"}}в конце месяца{{else}}сегодня{{end}}</td>
-          <td class="num nowrap">{{money .Pending}}</td>
-          {{if $.IsToday}}<td>{{template "quick_pay" .}}</td>{{end}}
-        </tr>
-      {{end}}
-      </tbody>
-    </table>
-    {{end}}
-
-    {{if and $.IsToday (or .Debtors .Waiting)}}
-    <p class="hint-line">«Наличные» / «Kaspi» записывают оплату всей суммы, которую техник не оплатил. Если заплатил часть, нажмите «другая сумма».</p>
     {{end}}
   </section>
 </div>
@@ -104,17 +82,4 @@
   <h2>Оплаты за день</h2>
   {{template "payments_table" .Payments}}
 </section>
-{{end}}
-
-{{/* Быстрое погашение всего долга техника. Вызывается с TechnicianBalance. */}}
-{{define "quick_pay"}}
-<form method="post" action="/technicians/{{.ID}}/payments" class="quick-pay"
-      onsubmit="return confirm('Записать оплату: ' + {{.Name}} + ', ' + {{money .Debt}} + '?')">
-  <input type="hidden" name="amount" value="{{.Debt.Int}}">
-  <input type="hidden" name="note" value="Погашение долга">
-  <input type="hidden" name="return" value="/?paid=1">
-  <button class="btn small" name="method" value="cash" title="Оплатил наличными {{money .Debt}}">Наличные</button>
-  <button class="btn small" name="method" value="kaspi" title="Оплатил через Kaspi {{money .Debt}}">Kaspi</button>
-  <a class="small nowrap" href="/technicians/{{.ID}}#pay">другая сумма</a>
-</form>
 {{end}}

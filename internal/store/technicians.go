@@ -9,33 +9,46 @@ import (
 	"projectzybi/internal/domain"
 )
 
-// Баланс техника на дату $1:
-//   - accrued     — все работы, принятые по эту дату включительно;
-//   - accrued_due — работы, которые к этой дате уже должны быть оплачены:
+// Баланс техника на дату $1 (работы и оплаты по эту дату включительно):
+//   - accrued    — стоимость всех работ;
+//   - paid       — все полученные деньги;
+//   - unpaid     — недоплата по неоплаченным работам;
+//   - unpaid_due — из них работы, срок оплаты которых прошёл:
 //     для «сразу» — принятые раньше этой даты,
 //     для «в конце месяца» — принятые раньше начала месяца этой даты;
-//   - paid        — все оплаты по эту дату включительно.
+//   - credit     — оплаты без привязки к работе (аванс).
 //
 // Логика срока оплаты дублирует domain.Billing.DueCutoff.
 const technicianBalanceSelect = `
+WITH ot AS (
+    SELECT o.id, o.technician_id, o.received_on,
+           COALESCE((SELECT SUM(oi.quantity * oi.unit_price)
+                       FROM order_items oi WHERE oi.order_id = o.id), 0)::bigint AS total,
+           COALESCE((SELECT SUM(p.amount)
+                       FROM payments p WHERE p.order_id = o.id AND p.paid_on <= $1::date), 0)::bigint AS paid
+      FROM orders o
+     WHERE o.received_on <= $1::date
+)
 SELECT t.id, t.name, t.phone, t.note, t.billing, t.created_at,
-       COALESCE((SELECT SUM(oi.quantity * oi.unit_price)
-                   FROM order_items oi JOIN orders o ON o.id = oi.order_id
-                  WHERE o.technician_id = t.id AND o.received_on <= $1::date), 0)::bigint AS accrued,
-       COALESCE((SELECT SUM(oi.quantity * oi.unit_price)
-                   FROM order_items oi JOIN orders o ON o.id = oi.order_id
-                  WHERE o.technician_id = t.id
-                    AND o.received_on < CASE WHEN t.billing = 'monthly'
-                                             THEN date_trunc('month', $1::date)::date
-                                             ELSE $1::date END), 0)::bigint AS accrued_due,
+       COALESCE((SELECT SUM(ot.total) FROM ot WHERE ot.technician_id = t.id), 0)::bigint AS accrued,
        COALESCE((SELECT SUM(p.amount) FROM payments p
-                  WHERE p.technician_id = t.id AND p.paid_on <= $1::date), 0)::bigint AS paid
+                  WHERE p.technician_id = t.id AND p.paid_on <= $1::date), 0)::bigint AS paid,
+       COALESCE((SELECT SUM(ot.total - ot.paid) FROM ot
+                  WHERE ot.technician_id = t.id AND ot.paid < ot.total), 0)::bigint AS unpaid,
+       COALESCE((SELECT SUM(ot.total - ot.paid) FROM ot
+                  WHERE ot.technician_id = t.id AND ot.paid < ot.total
+                    AND ot.received_on < CASE WHEN t.billing = 'monthly'
+                                              THEN date_trunc('month', $1::date)::date
+                                              ELSE $1::date END), 0)::bigint AS unpaid_due,
+       COALESCE((SELECT SUM(p.amount) FROM payments p
+                  WHERE p.technician_id = t.id AND p.order_id IS NULL
+                    AND p.paid_on <= $1::date), 0)::bigint AS credit
   FROM technicians t`
 
 func scanBalance(row pgx.Row) (domain.TechnicianBalance, error) {
 	var b domain.TechnicianBalance
 	err := row.Scan(&b.ID, &b.Name, &b.Phone, &b.Note, &b.Billing, &b.CreatedAt,
-		&b.Accrued, &b.AccruedDue, &b.Paid)
+		&b.Accrued, &b.Paid, &b.Unpaid, &b.UnpaidDue, &b.Credit)
 	return b, err
 }
 

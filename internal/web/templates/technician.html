@@ -14,54 +14,41 @@
     {{if negative .Tech.Debt}}
       <span class="value ok">аванс {{money (neg .Tech.Debt)}}</span>
     {{else}}
-      <span class="value">{{money .Tech.Debt}}</span>
+      <span class="value {{if positive .Tech.Overdue}}warn{{end}}">{{money .Tech.Debt}}</span>
     {{end}}
-    <span class="hint">за всё время: работ {{money .Tech.Accrued}}, оплачено {{money .Tech.Paid}}</span>
-  </div>
-  <div class="stat">
-    <span class="label">Из них просрочено</span>
-    <span class="value {{if positive .Tech.Overdue}}warn{{end}}">{{money .Tech.Overdue}}</span>
     <span class="hint">
-      {{if positive .Tech.Pending}}ждём {{if eq .Tech.Billing "monthly"}}в конце месяца{{else}}сегодня{{end}}: {{money .Tech.Pending}}
-      {{else}}срок оплаты не наступил — 0 ₸{{end}}
+      {{if positive .Tech.Overdue}}просрочено {{money .Tech.Overdue}}{{else}}просроченных нет{{end}}
+      {{if positive .Tech.Credit}} · аванс {{money .Tech.Credit}}{{end}}
     </span>
   </div>
   <div class="stat">
     <span class="label">{{monthLabel .Month}}: работ на сумму</span>
     <span class="value">{{money .Summary.Work}}</span>
-    <span class="hint">{{range $i, $s := .Summary.ByService}}{{if $i}} · {{end}}{{$s.ServiceName}} {{$s.Quantity}} ед.{{else}}нет работ{{end}}</span>
+    <span class="hint">оплачено {{money .Summary.WorkPaid}} · не оплачено {{money .Summary.WorkUnpaid}}</span>
   </div>
   <div class="stat">
-    <span class="label">{{monthLabel .Month}}: оплачено</span>
+    <span class="label">{{monthLabel .Month}}: получено денег</span>
     <span class="value ok">{{money .Summary.Paid}}</span>
     <span class="hint">наличные {{money .Summary.PaidCash}} · Kaspi {{money .Summary.PaidKaspi}}</span>
   </div>
 </section>
 
-<section class="card narrow" id="pay">
-  <h2>Принять оплату / погасить долг</h2>
-  <form method="post" action="/technicians/{{.Tech.ID}}/payments" class="form">
-    <input type="hidden" name="return" value="{{.Orders.Return}}">
-    <div class="row-2">
-      <label>Сумма, ₸ <input name="amount" required inputmode="numeric" value="{{if positive .SuggestPay}}{{.SuggestPay.Int}}{{end}}" placeholder="например, 11000"></label>
-      <label>Дата <input type="date" name="date" value="{{iso .Today}}" required></label>
-    </div>
-    <div class="choice">
-      {{range $i, $m := .Methods}}
-      <label><input type="radio" name="method" value="{{$m}}" {{if eq $i 0}}checked{{end}}> {{$m.Label}}</label>
-      {{end}}
-    </div>
-    <label>Комментарий <input name="note" maxlength="500" placeholder="например, расчёт за ноябрь"></label>
-    <div class="actions"><button class="btn primary">Записать оплату</button></div>
-  </form>
-</section>
-
 <div class="page-head">
-  <h2>{{monthLabel .Month}}</h2>
-  <div class="date-nav">
-    <a class="btn ghost" href="/technicians/{{.Tech.ID}}?month={{month .PrevMonth}}">← {{monthLabel .PrevMonth}}</a>
-    <a class="btn ghost" href="/technicians/{{.Tech.ID}}?month={{month .NextMonth}}">{{monthLabel .NextMonth}} →</a>
-  </div>
+  {{if .UnpaidView}}
+    <h2>Все неоплаченные работы</h2>
+    <div class="date-nav">
+      <a class="btn ghost" href="/technicians/{{.Tech.ID}}?month={{month .Month}}">← По месяцам</a>
+    </div>
+  {{else}}
+    <h2>{{monthLabel .Month}}</h2>
+    <div class="date-nav">
+      <a class="btn ghost" href="/technicians/{{.Tech.ID}}?month={{month .PrevMonth}}">← {{monthLabel .PrevMonth}}</a>
+      <a class="btn ghost" href="/technicians/{{.Tech.ID}}?month={{month .NextMonth}}">{{monthLabel .NextMonth}} →</a>
+      <a class="btn {{if positive .Tech.Unpaid}}primary{{else}}ghost{{end}}" href="/technicians/{{.Tech.ID}}?unpaid=1">
+        Все неоплаченные{{if positive .Tech.Unpaid}} · {{money .Tech.Unpaid}}{{end}}
+      </a>
+    </div>
+  {{end}}
 </div>
 
 <section class="card">
@@ -69,10 +56,12 @@
   {{template "orders_table" .Orders}}
 </section>
 
+{{if not .UnpaidView}}
 <section class="card">
-  <h2>Оплаты</h2>
+  <h2>Оплаты за месяц</h2>
   {{template "payments_table" .Payments}}
 </section>
+{{end}}
 
 <details class="card narrow">
   <summary>Изменить данные техника</summary>

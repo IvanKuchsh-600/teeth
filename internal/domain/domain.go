@@ -81,6 +81,15 @@ func MonthRange(t time.Time) (from, to time.Time) {
 type Filter struct {
 	From, To     time.Time
 	TechnicianID int64 // 0 — все техники
+	UnpaidOnly   bool  // только неоплаченные работы (для списка работ)
+}
+
+// AllTime — фильтр «за всё время».
+func AllTime() Filter {
+	return Filter{
+		From: time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC),
+		To:   time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
 }
 
 // ---------- Тип расчёта ----------
@@ -190,18 +199,20 @@ func (t Technician) Validate() error {
 // TechnicianBalance — расчёты техника на определённую дату.
 type TechnicianBalance struct {
 	Technician
-	Accrued    Money // стоимость всех работ на дату
-	AccruedDue Money // стоимость работ, которые к этой дате уже должны быть оплачены
-	Paid       Money // оплачено всего на дату
+	Accrued   Money // стоимость всех работ на дату
+	Paid      Money // получено денег всего на дату
+	Unpaid    Money // стоимость неоплаченных работ
+	UnpaidDue Money // из них работы, срок оплаты которых уже прошёл
+	Credit    Money // оплаты без привязки к работе (аванс)
 }
 
 // Debt — сколько техник не доплатил всего (отрицательное значение — аванс).
-func (b TechnicianBalance) Debt() Money { return b.Accrued - b.Paid }
+func (b TechnicianBalance) Debt() Money { return b.Unpaid - b.Credit }
 
-// Overdue — просроченный долг: работы, срок оплаты которых прошёл.
-// Оплаты сначала гасят самые старые работы.
+// Overdue — просроченный долг: неоплаченные работы, срок оплаты которых прошёл
+// (за вычетом аванса).
 func (b TechnicianBalance) Overdue() Money {
-	if d := b.AccruedDue - b.Paid; d > 0 {
+	if d := b.UnpaidDue - b.Credit; d > 0 {
 		return d
 	}
 	return 0
@@ -285,8 +296,8 @@ type Order struct {
 	Status            OrderStatus
 	Note              string
 	Items             []OrderItem
-	PaidOnReceipt     Money         // сколько оплачено вместе со сдачей работы
-	PaidMethod        PaymentMethod // как оплатили при сдаче (если оплатили)
+	PaidAmount        Money         // сколько оплачено за эту работу
+	PaidMethod        PaymentMethod // как оплатили (если оплатили)
 	CreatedAt         time.Time
 }
 
@@ -308,8 +319,22 @@ func (o Order) Units() int {
 	return n
 }
 
-// PaidImmediately — работа оплачена сразу при сдаче.
-func (o Order) PaidImmediately() bool { return o.PaidOnReceipt > 0 && o.PaidOnReceipt >= o.Total() }
+// Paid — работа оплачена полностью.
+func (o Order) Paid() bool { return o.PaidAmount > 0 && o.PaidAmount >= o.Total() }
+
+// MaxBulkOrders — сколько работ можно отметить за один раз.
+const MaxBulkOrders = 500
+
+// ValidateOrderIDs проверяет список работ для массовой отметки оплаты.
+func ValidateOrderIDs(ids []int64) error {
+	if len(ids) == 0 {
+		return Invalid("отметьте галочками хотя бы одну работу")
+	}
+	if len(ids) > MaxBulkOrders {
+		return Invalid("слишком много работ за один раз (максимум %d)", MaxBulkOrders)
+	}
+	return nil
+}
 
 // NewOrderItem — количество по одному виду работ при приёме.
 type NewOrderItem struct {
@@ -425,11 +450,13 @@ type ServiceTotal struct {
 
 // Summary — итоги за период: сколько работы принято и сколько денег получено.
 type Summary struct {
-	From, To  time.Time
-	ByService []ServiceTotal
-	Units     int
-	Work      Money // стоимость принятых работ
-	Paid      Money // получено денег всего
-	PaidCash  Money // из них наличными
-	PaidKaspi Money // из них через Kaspi
+	From, To   time.Time
+	ByService  []ServiceTotal
+	Units      int
+	Work       Money // стоимость работ, принятых за период
+	WorkPaid   Money // из них уже оплачено
+	WorkUnpaid Money // из них ещё не оплачено
+	Paid       Money // денег получено за период (по дате оплаты)
+	PaidCash   Money // из них наличными
+	PaidKaspi  Money // из них через Kaspi
 }

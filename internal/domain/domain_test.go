@@ -32,9 +32,12 @@ func TestOrderTotals(t *testing.T) {
 	if got := o.Units(); got != 13 {
 		t.Errorf("Units = %d, want 13", got)
 	}
-	o.PaidOnReceipt = 13100
-	if !o.PaidImmediately() {
-		t.Error("PaidImmediately = false, want true")
+	if o.Paid() {
+		t.Error("работа без оплат не должна считаться оплаченной")
+	}
+	o.PaidAmount = 13100
+	if !o.Paid() {
+		t.Error("Paid = false, want true")
 	}
 }
 
@@ -85,23 +88,23 @@ func TestDueCutoff(t *testing.T) {
 
 func TestOverdueAndPending(t *testing.T) {
 	cases := []struct {
-		name                     string
-		accrued, due, paid       Money
-		debt, overdue, pending   Money
+		name                   string
+		unpaid, due, credit    Money
+		debt, overdue, pending Money
 	}{
-		// Сегодня сдал на 2000, вчерашние 3000 не оплатил, заплатил 1000.
-		{"частично", 5000, 3000, 1000, 4000, 2000, 2000},
-		// Оплата сначала гасит старый долг.
-		{"старое погашено", 5000, 3000, 4000, 1000, 0, 1000},
-		// Всё оплачено.
-		{"всё оплачено", 5000, 3000, 5000, 0, 0, 0},
-		// Переплата (аванс).
-		{"аванс", 5000, 3000, 6000, -1000, 0, 0},
-		// Только сегодняшняя работа, не оплачена — ещё не должник.
+		// Вчерашние 3000 и сегодняшние 2000 не оплачены.
+		{"старое и сегодняшнее", 5000, 3000, 0, 5000, 3000, 2000},
+		// Не оплачена только сегодняшняя работа — ещё не должник.
 		{"только сегодня", 2000, 0, 0, 2000, 0, 2000},
+		// Всё оплачено.
+		{"всё оплачено", 0, 0, 0, 0, 0, 0},
+		// Аванс частично закрывает просроченное.
+		{"аванс меньше долга", 5000, 3000, 1000, 4000, 2000, 2000},
+		// Аванс больше долга.
+		{"аванс больше долга", 2000, 2000, 3000, -1000, 0, 0},
 	}
 	for _, c := range cases {
-		b := TechnicianBalance{Accrued: c.accrued, AccruedDue: c.due, Paid: c.paid}
+		b := TechnicianBalance{Unpaid: c.unpaid, UnpaidDue: c.due, Credit: c.credit}
 		if b.Debt() != c.debt || b.Overdue() != c.overdue || b.Pending() != c.pending {
 			t.Errorf("%s: debt/overdue/pending = %d/%d/%d, want %d/%d/%d",
 				c.name, b.Debt(), b.Overdue(), b.Pending(), c.debt, c.overdue, c.pending)

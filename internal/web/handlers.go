@@ -20,7 +20,6 @@ type dashboardPage struct {
 	Prev, Next time.Time
 	IsToday    bool
 	Saved      bool
-	PaidSaved  bool
 	Day        domain.Summary
 	Month      domain.Summary
 	Orders     ordersView
@@ -28,8 +27,7 @@ type dashboardPage struct {
 	// Должники: срок оплаты прошёл.
 	Debtors      []domain.TechnicianBalance
 	TotalOverdue domain.Money
-	// Ждём оплату: срок ещё не наступил (сегодняшние работы или текущий месяц).
-	Waiting      []domain.TechnicianBalance
+	// Ещё не оплачено, но срок не наступил (сегодняшние работы или текущий месяц).
 	TotalPending domain.Money
 }
 
@@ -81,10 +79,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		Next:      day.AddDate(0, 0, 1),
 		IsToday:   day.Equal(s.today()),
 		Saved:     r.URL.Query().Get("saved") == "1",
-		PaidSaved: r.URL.Query().Get("paid") == "1",
 		Day:       daySum,
 		Month:     monthSum,
-		Orders:    ordersView{Orders: orders, Return: "/?date=" + day.Format(domain.DateLayout), ShowTech: true, Statuses: domain.OrderStatuses},
+		Orders:    ordersView{Orders: orders, Return: "/?date=" + day.Format(domain.DateLayout), ShowTech: true, Today: s.today()},
 		Payments:  paymentsView{Payments: payments, Return: "/?date=" + day.Format(domain.DateLayout), ShowTech: true},
 	}
 	for _, t := range techs {
@@ -92,19 +89,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 			page.Debtors = append(page.Debtors, t)
 			page.TotalOverdue += t.Overdue()
 		}
-		if t.Pending() > 0 {
-			page.Waiting = append(page.Waiting, t)
-			page.TotalPending += t.Pending()
-		}
+		page.TotalPending += t.Pending()
 	}
 	sort.Slice(page.Debtors, func(i, j int) bool { return page.Debtors[i].Overdue() > page.Debtors[j].Overdue() })
-	sort.SliceStable(page.Waiting, func(i, j int) bool {
-		// Сначала те, кто должен заплатить сегодня, потом — в конце месяца.
-		if page.Waiting[i].Billing != page.Waiting[j].Billing {
-			return page.Waiting[i].Billing == domain.BillingImmediate
-		}
-		return page.Waiting[i].Pending() > page.Waiting[j].Pending()
-	})
 
 	s.render(w, http.StatusOK, "dashboard.html", page)
 }
@@ -254,13 +241,39 @@ func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/?saved=1&date="+n.ReceivedOn.Format(domain.DateLayout), http.StatusSeeOther)
 }
 
-func (s *Server) orderStatus(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r)
-	if err != nil {
-		s.fail(w, r, err)
+// setOrdersPayment отмечает одну или несколько работ оплаченными (наличные/Kaspi)
+// или неоплаченными. Работы передаются полями ids.
+func (s *Server) setOrdersPayment(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, domain.Invalid("неверные данные формы"))
 		return
 	}
-	if err := s.repo.UpdateOrderStatus(r.Context(), id, domain.OrderStatus(r.PostFormValue("status"))); err != nil {
+	var ids []int64
+	for _, v := range r.PostForm["ids"] {
+		if id, err := strconv.ParseInt(v, 10, 64); err == nil && id > 0 {
+			ids = append(ids, id)
+		}
+	}
+	paidOn := s.today()
+	if v := r.PostFormValue("date"); v != "" {
+		d, err := domain.ParseDate(v)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		paidOn = d
+	}
+
+	var err error
+	switch action := r.PostFormValue("action"); action {
+	case "unpaid":
+		err = s.repo.SetOrdersUnpaid(r.Context(), ids)
+	case string(domain.MethodCash), string(domain.MethodKaspi):
+		err = s.repo.SetOrdersPaid(r.Context(), ids, domain.PaymentMethod(action), paidOn)
+	default:
+		err = domain.Invalid("неизвестное действие")
+	}
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -329,13 +342,11 @@ type technicianPage struct {
 	Month      time.Time
 	PrevMonth  time.Time
 	NextMonth  time.Time
+	UnpaidView bool // показываем все неоплаченные работы вместо месяца
 	Summary    domain.Summary
 	Orders     ordersView
 	Payments   paymentsView
-	Today      time.Time
-	SuggestPay domain.Money
 	Billings   []domain.Billing
-	Methods    []domain.PaymentMethod
 }
 
 func (s *Server) technician(w http.ResponseWriter, r *http.Request) {
@@ -361,13 +372,23 @@ func (s *Server) technician(w http.ResponseWriter, r *http.Request) {
 	}
 	from, to := domain.MonthRange(month)
 	f := domain.Filter{From: from, To: to, TechnicianID: id}
+	unpaidView := r.URL.Query().Get("unpaid") == "1"
 
 	sum, err := s.repo.Summary(ctx, f)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	orders, err := s.repo.ListOrders(ctx, f)
+	// Работы: за месяц или все неоплаченные за всё время.
+	orderFilter := f
+	ret := fmt.Sprintf("/technicians/%d?month=%s", id, from.Format("2006-01"))
+	if unpaidView {
+		orderFilter = domain.AllTime()
+		orderFilter.TechnicianID = id
+		orderFilter.UnpaidOnly = true
+		ret = fmt.Sprintf("/technicians/%d?unpaid=1", id)
+	}
+	orders, err := s.repo.ListOrders(ctx, orderFilter)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -377,24 +398,17 @@ func (s *Server) technician(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	suggest := tech.Debt()
-	if suggest < 0 {
-		suggest = 0
-	}
-	ret := fmt.Sprintf("/technicians/%d?month=%s", id, from.Format("2006-01"))
 	s.render(w, http.StatusOK, "technician.html", technicianPage{
 		base:       base{tech.Name, "technicians"},
 		Tech:       tech,
 		Month:      from,
 		PrevMonth:  from.AddDate(0, -1, 0),
 		NextMonth:  from.AddDate(0, 1, 0),
+		UnpaidView: unpaidView,
 		Summary:    sum,
-		Orders:     ordersView{Orders: orders, Return: ret, Statuses: domain.OrderStatuses},
+		Orders:     ordersView{Orders: orders, Return: ret, Today: s.today()},
 		Payments:   paymentsView{Payments: payments, Return: ret},
-		Today:      s.today(),
-		SuggestPay: suggest,
 		Billings:   domain.Billings,
-		Methods:    domain.PaymentMethods,
 	})
 }
 
@@ -415,38 +429,8 @@ func (s *Server) updateTechnician(w http.ResponseWriter, r *http.Request) {
 
 // ---------- Оплаты ----------
 
-func (s *Server) createPayment(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	amount, err := parseMoney(r.PostFormValue("amount"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	// Без даты (быстрая оплата со сводки) — сегодня.
-	paidOn := s.today()
-	if v := r.PostFormValue("date"); v != "" {
-		if paidOn, err = domain.ParseDate(v); err != nil {
-			s.fail(w, r, err)
-			return
-		}
-	}
-	if _, err := s.repo.CreatePayment(r.Context(), domain.NewPayment{
-		TechnicianID: id,
-		Amount:       amount,
-		Method:       domain.PaymentMethod(r.PostFormValue("method")),
-		PaidOn:       paidOn,
-		Note:         r.PostFormValue("note"),
-	}); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	http.Redirect(w, r, safeReturn(r.PostFormValue("return"), fmt.Sprintf("/technicians/%d", id)), http.StatusSeeOther)
-}
-
+// deletePayment удаляет оплату без привязки к работе (аванс).
+// Оплаты работ снимаются через статус «Не оплачено».
 func (s *Server) deletePayment(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {

@@ -92,7 +92,19 @@ h3 { font-size: 15px; margin: 18px 0 8px; color: var(--muted); font-weight: 600;
 .choice input { min-height: auto; margin: 0; }
 .pay-box { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; }
 .hint-line { font-size: 13px; color: var(--muted); }
-.quick-pay { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+
+/* Оплата работ: массовая отметка и статус в строке */
+.bulk-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 8px; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; }
+.bulk-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.bulk-bar .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.inline-date { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; }
+.inline-date input { min-height: 32px; padding: 4px 8px; }
+.check-col { width: 32px; }
+.check-col input { width: 18px; height: 18px; min-height: auto; cursor: pointer; }
+.pay-select { min-height: 34px; padding: 4px 8px; font-size: 14px; }
+.pay-select.pay-paid { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
+.pay-select.pay-unpaid { border-color: #f59e0b; color: var(--warn); background: #fffbeb; }
+tr.row-unpaid td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
 .hint-line.warn { color: var(--warn); }
 
 select.status-accepted { border-color: #cbd5e1; }

@@ -38,6 +38,21 @@ func (s *Store) Summary(ctx context.Context, f domain.Filter) (domain.Summary, e
 		return sum, err
 	}
 
+	// Сколько из принятых за период работ уже оплачено и сколько ещё нет.
+	err = s.pool.QueryRow(ctx, `
+		SELECT COALESCE(SUM(LEAST(x.paid, x.total)), 0)::bigint,
+		       COALESCE(SUM(GREATEST(x.total - x.paid, 0)), 0)::bigint
+		  FROM (SELECT COALESCE((SELECT SUM(oi.quantity * oi.unit_price)
+		                           FROM order_items oi WHERE oi.order_id = o.id), 0)::bigint AS total,
+		               COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id = o.id), 0)::bigint AS paid
+		          FROM orders o
+		         WHERE o.received_on BETWEEN $1 AND $2
+		           AND ($3::bigint = 0 OR o.technician_id = $3)) x`,
+		f.From, f.To, f.TechnicianID).Scan(&sum.WorkPaid, &sum.WorkUnpaid)
+	if err != nil {
+		return sum, err
+	}
+
 	err = s.pool.QueryRow(ctx, `
 		SELECT COALESCE(SUM(amount) FILTER (WHERE method = 'cash'), 0)::bigint,
 		       COALESCE(SUM(amount) FILTER (WHERE method = 'kaspi'), 0)::bigint

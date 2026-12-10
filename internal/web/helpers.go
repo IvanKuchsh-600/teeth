@@ -71,7 +71,21 @@ type ordersView struct {
 	Orders   []domain.Order
 	Return   string
 	ShowTech bool
-	Statuses []domain.OrderStatus
+	Today    time.Time // дата оплаты по умолчанию для массовой отметки
+}
+
+// HasUnpaid — есть ли в списке неоплаченные работы.
+func (v ordersView) HasUnpaid() bool { return v.Unpaid() > 0 }
+
+// Unpaid — сколько не оплачено по работам списка.
+func (v ordersView) Unpaid() domain.Money {
+	var sum domain.Money
+	for _, o := range v.Orders {
+		if d := o.Total() - o.PaidAmount; d > 0 {
+			sum += d
+		}
+	}
+	return sum
 }
 
 func (v ordersView) Total() domain.Money {

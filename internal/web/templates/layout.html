@@ -26,22 +26,35 @@
 
 {{define "orders_table"}}
 {{if .Orders}}
+{{/* Панель массовой отметки: галочки в строках привязаны к этой форме атрибутом form. */}}
+<form method="post" action="/orders/payment" id="bulk-orders" class="bulk-bar">
+  <input type="hidden" name="return" value="{{.Return}}">
+  <span class="small">Выбрано: <strong data-selected-count>0</strong></span>
+  {{if .HasUnpaid}}<button type="button" class="btn small ghost" data-select-unpaid>Выбрать все неоплаченные</button>{{end}}
+  <span class="bulk-actions">
+    <label class="inline-date">Дата оплаты <input type="date" name="date" value="{{iso .Today}}"></label>
+    <button class="btn small" name="action" value="cash">Оплачено наличными</button>
+    <button class="btn small" name="action" value="kaspi">Оплачено Kaspi</button>
+    <button class="btn small ghost" name="action" value="unpaid">Не оплачено</button>
+  </span>
+</form>
 <div class="table-scroll">
 <table>
   <thead>
     <tr>
+      <th class="check-col"><input type="checkbox" data-select-all title="Выбрать все"></th>
       <th>Дата</th>
       {{if .ShowTech}}<th>Техник</th>{{end}}
       <th>Работы</th>
       <th class="num">Сумма</th>
       <th>Оплата</th>
-      <th>Статус</th>
       <th></th>
     </tr>
   </thead>
   <tbody>
   {{range .Orders}}
-    <tr>
+    <tr class="{{if .Paid}}row-paid{{else}}row-unpaid{{end}}">
+      <td class="check-col"><input type="checkbox" name="ids" value="{{.ID}}" form="bulk-orders" data-paid="{{.Paid}}"></td>
       <td class="nowrap">{{date .ReceivedOn}}</td>
       {{if $.ShowTech}}<td><a href="/technicians/{{.TechnicianID}}">{{.TechnicianName}}</a></td>{{end}}
       <td>
@@ -50,22 +63,19 @@
       </td>
       <td class="num nowrap">{{money .Total}}</td>
       <td>
-        {{if .PaidImmediately}}<span class="badge ok">{{.PaidMethod.Label}}</span>
-        {{else if eq .TechnicianBilling "monthly"}}<span class="badge muted-badge">в конце месяца</span>
-        {{else}}<span class="badge">оплата позже</span>{{end}}
-      </td>
-      <td>
-        <form method="post" action="/orders/{{.ID}}/status">
+        <form method="post" action="/orders/payment">
+          <input type="hidden" name="ids" value="{{.ID}}">
           <input type="hidden" name="return" value="{{$.Return}}">
-          {{$cur := .Status}}
-          <select name="status" onchange="this.form.submit()" class="status-{{.Status}}">
-            {{range $.Statuses}}<option value="{{.}}" {{if eq . $cur}}selected{{end}}>{{.Label}}</option>{{end}}
+          <select name="action" onchange="this.form.submit()" class="pay-select {{if .Paid}}pay-paid{{else}}pay-unpaid{{end}}">
+            <option value="unpaid" {{if not .Paid}}selected{{end}}>Не оплачено</option>
+            <option value="cash" {{if and .Paid (eq .PaidMethod "cash")}}selected{{end}}>Оплачено · наличные</option>
+            <option value="kaspi" {{if and .Paid (eq .PaidMethod "kaspi")}}selected{{end}}>Оплачено · Kaspi</option>
           </select>
           <noscript><button class="btn small">OK</button></noscript>
         </form>
       </td>
       <td>
-        <form method="post" action="/orders/{{.ID}}/delete" onsubmit="return confirm('Удалить эту работу? Если её оплатили сразу, эта оплата тоже удалится.')">
+        <form method="post" action="/orders/{{.ID}}/delete" onsubmit="return confirm('Удалить эту работу вместе с её оплатой?')">
           <input type="hidden" name="return" value="{{$.Return}}">
           <button class="btn-icon" title="Удалить">✕</button>
         </form>
@@ -75,13 +85,46 @@
   </tbody>
   <tfoot>
     <tr>
-      <td colspan="{{if .ShowTech}}3{{else}}2{{end}}">Итого</td>
+      <td colspan="{{if .ShowTech}}4{{else}}3{{end}}">Итого</td>
       <td class="num nowrap">{{money .Total}}</td>
-      <td colspan="3"></td>
+      <td colspan="2">{{if positive .Unpaid}}<span class="warn">не оплачено {{money .Unpaid}}</span>{{end}}</td>
     </tr>
   </tfoot>
 </table>
 </div>
+<script>
+(function () {
+  var form = document.getElementById('bulk-orders');
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('input[name="ids"][form="bulk-orders"]'));
+  var all = document.querySelector('[data-select-all]');
+  var count = form.querySelector('[data-selected-count]');
+  var actions = form.querySelectorAll('button[name="action"]');
+  function update() {
+    var n = boxes.filter(function (b) { return b.checked; }).length;
+    count.textContent = n;
+    actions.forEach(function (b) { b.disabled = n === 0; });
+    all.checked = n > 0 && n === boxes.length;
+    all.indeterminate = n > 0 && n < boxes.length;
+  }
+  boxes.forEach(function (b) { b.addEventListener('change', update); });
+  all.addEventListener('change', function () {
+    boxes.forEach(function (b) { b.checked = all.checked; });
+    update();
+  });
+  var unpaidBtn = form.querySelector('[data-select-unpaid]');
+  if (unpaidBtn) unpaidBtn.addEventListener('click', function () {
+    boxes.forEach(function (b) { b.checked = b.dataset.paid !== 'true'; });
+    update();
+  });
+  form.addEventListener('submit', function (e) {
+    if (e.submitter && e.submitter.value === 'unpaid' &&
+        !confirm('Снять отметку об оплате с выбранных работ? Записи об их оплате будут удалены.')) {
+      e.preventDefault();
+    }
+  });
+  update();
+})();
+</script>
 {{else}}
 <p class="muted">Работ нет.</p>
 {{end}}
@@ -111,7 +154,7 @@
       <td>{{.Note}}</td>
       <td>
         {{if .OrderID}}
-          <span class="muted small" title="Удаляется вместе с работой">при сдаче</span>
+          <span class="muted small" title="Чтобы отменить, поставьте у работы «Не оплачено»">за работу</span>
         {{else}}
         <form method="post" action="/payments/{{.ID}}/delete" onsubmit="return confirm('Удалить эту оплату?')">
           <input type="hidden" name="return" value="{{$.Return}}">
