@@ -24,8 +24,12 @@ type dashboardPage struct {
 	Month      domain.Summary
 	Orders     ordersView
 	Payments   paymentsView
-	Debtors    []domain.TechnicianBalance
-	TotalDebt  domain.Money
+	// Должники: срок оплаты прошёл.
+	Debtors      []domain.TechnicianBalance
+	TotalOverdue domain.Money
+	// Ждём оплату: срок ещё не наступил (сегодняшние работы или текущий месяц).
+	Waiting      []domain.TechnicianBalance
+	TotalPending domain.Money
 }
 
 func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
@@ -62,48 +66,58 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	techs, err := s.repo.ListTechnicians(ctx)
+	// Долги считаются на выбранную дату: так можно посмотреть и прошлые дни.
+	techs, err := s.repo.ListTechnicians(ctx, day)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 
-	var debtors []domain.TechnicianBalance
-	var totalDebt domain.Money
+	page := dashboardPage{
+		base:     base{"Сводка", "dashboard"},
+		Date:     day,
+		Prev:     day.AddDate(0, 0, -1),
+		Next:     day.AddDate(0, 0, 1),
+		IsToday:  day.Equal(s.today()),
+		Saved:    r.URL.Query().Get("saved") == "1",
+		Day:      daySum,
+		Month:    monthSum,
+		Orders:   ordersView{Orders: orders, Return: "/?date=" + day.Format(domain.DateLayout), ShowTech: true, Statuses: domain.OrderStatuses},
+		Payments: paymentsView{Payments: payments, Return: "/?date=" + day.Format(domain.DateLayout), ShowTech: true},
+	}
 	for _, t := range techs {
-		if t.Debt() > 0 {
-			debtors = append(debtors, t)
-			totalDebt += t.Debt()
+		if t.Overdue() > 0 {
+			page.Debtors = append(page.Debtors, t)
+			page.TotalOverdue += t.Overdue()
+		}
+		if t.Pending() > 0 {
+			page.Waiting = append(page.Waiting, t)
+			page.TotalPending += t.Pending()
 		}
 	}
-	sort.Slice(debtors, func(i, j int) bool { return debtors[i].Debt() > debtors[j].Debt() })
-
-	ret := "/?date=" + day.Format(domain.DateLayout)
-	s.render(w, http.StatusOK, "dashboard.html", dashboardPage{
-		base:      base{"Сводка", "dashboard"},
-		Date:      day,
-		Prev:      day.AddDate(0, 0, -1),
-		Next:      day.AddDate(0, 0, 1),
-		IsToday:   day.Equal(s.today()),
-		Saved:     r.URL.Query().Get("saved") == "1",
-		Day:       daySum,
-		Month:     monthSum,
-		Orders:    ordersView{Orders: orders, Return: ret, ShowTech: true, Statuses: domain.OrderStatuses},
-		Payments:  paymentsView{Payments: payments, Return: ret, ShowTech: true},
-		Debtors:   debtors,
-		TotalDebt: totalDebt,
+	sort.Slice(page.Debtors, func(i, j int) bool { return page.Debtors[i].Overdue() > page.Debtors[j].Overdue() })
+	sort.SliceStable(page.Waiting, func(i, j int) bool {
+		// Сначала те, кто должен заплатить сегодня, потом — в конце месяца.
+		if page.Waiting[i].Billing != page.Waiting[j].Billing {
+			return page.Waiting[i].Billing == domain.BillingImmediate
+		}
+		return page.Waiting[i].Pending() > page.Waiting[j].Pending()
 	})
+
+	s.render(w, http.StatusOK, "dashboard.html", page)
 }
 
 // ---------- Приём работы ----------
 
 type orderForm struct {
-	TechnicianID  int64
-	NewTechnician string
-	Date          string
-	Qty           map[int64]string
-	PaidNow       bool
-	Note          string
+	TechnicianID         int64
+	NewTechnician        string
+	NewTechnicianBilling domain.Billing
+	Date                 string
+	Qty                  map[int64]string
+	PaidNow              bool
+	Method               domain.PaymentMethod
+	Note                 string
 }
 
 type orderPage struct {
@@ -112,10 +126,17 @@ type orderPage struct {
 	Form        orderForm
 	Technicians []domain.TechnicianBalance
 	Services    []domain.Service
+	Billings    []domain.Billing
+	Methods     []domain.PaymentMethod
 }
 
 func (s *Server) newOrder(w http.ResponseWriter, r *http.Request) {
-	form := orderForm{Date: s.today().Format(domain.DateLayout), Qty: map[int64]string{}}
+	form := orderForm{
+		Date:                 s.today().Format(domain.DateLayout),
+		Qty:                  map[int64]string{},
+		NewTechnicianBilling: domain.BillingImmediate,
+		Method:               domain.MethodCash,
+	}
 	if v := r.URL.Query().Get("date"); v != "" {
 		if d, err := domain.ParseDate(v); err == nil {
 			form.Date = d.Format(domain.DateLayout)
@@ -126,7 +147,13 @@ func (s *Server) newOrder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) renderOrderForm(w http.ResponseWriter, r *http.Request, status int, form orderForm, errMsg string) {
-	techs, err := s.repo.ListTechnicians(r.Context())
+	if !form.Method.Valid() {
+		form.Method = domain.MethodCash
+	}
+	if !form.NewTechnicianBilling.Valid() {
+		form.NewTechnicianBilling = domain.BillingImmediate
+	}
+	techs, err := s.repo.ListTechnicians(r.Context(), s.today())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -142,6 +169,8 @@ func (s *Server) renderOrderForm(w http.ResponseWriter, r *http.Request, status 
 		Form:        form,
 		Technicians: techs,
 		Services:    services,
+		Billings:    domain.Billings,
+		Methods:     domain.PaymentMethods,
 	})
 }
 
@@ -158,15 +187,17 @@ func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	form := orderForm{
-		NewTechnician: strings.TrimSpace(r.PostFormValue("new_technician")),
-		Date:          r.PostFormValue("date"),
-		Note:          strings.TrimSpace(r.PostFormValue("note")),
-		PaidNow:       r.PostFormValue("paid_now") != "",
-		Qty:           map[int64]string{},
+		NewTechnician:        strings.TrimSpace(r.PostFormValue("new_technician")),
+		NewTechnicianBilling: domain.Billing(r.PostFormValue("new_technician_billing")),
+		Date:                 r.PostFormValue("date"),
+		Note:                 strings.TrimSpace(r.PostFormValue("note")),
+		PaidNow:              r.PostFormValue("paid_now") != "",
+		Method:               domain.PaymentMethod(r.PostFormValue("method")),
+		Qty:                  map[int64]string{},
 	}
 	form.TechnicianID, _ = strconv.ParseInt(r.PostFormValue("technician_id"), 10, 64)
 
-	n := domain.NewOrder{TechnicianID: form.TechnicianID, Note: form.Note, PaidNow: form.PaidNow}
+	n := domain.NewOrder{TechnicianID: form.TechnicianID, Note: form.Note, PaidNow: form.PaidNow, Method: form.Method}
 	var formErr error
 	if d, err := domain.ParseDate(form.Date); err != nil {
 		formErr = domain.Invalid("укажите дату приёма")
@@ -195,7 +226,10 @@ func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 		if form.NewTechnician == "" {
 			formErr = domain.Invalid("выберите техника из списка или впишите имя нового")
 		} else {
-			id, err := s.repo.CreateTechnician(ctx, domain.Technician{Name: form.NewTechnician})
+			id, err := s.repo.CreateTechnician(ctx, domain.Technician{
+				Name:    form.NewTechnician,
+				Billing: form.NewTechnicianBilling,
+			})
 			if err != nil {
 				formErr = err
 			} else {
@@ -248,31 +282,38 @@ func (s *Server) deleteOrder(w http.ResponseWriter, r *http.Request) {
 
 type techniciansPage struct {
 	base
-	Technicians []domain.TechnicianBalance
-	TotalDebt   domain.Money
+	Technicians  []domain.TechnicianBalance
+	TotalOverdue domain.Money
+	TotalPending domain.Money
+	Billings     []domain.Billing
 }
 
 func (s *Server) technicians(w http.ResponseWriter, r *http.Request) {
-	techs, err := s.repo.ListTechnicians(r.Context())
+	techs, err := s.repo.ListTechnicians(r.Context(), s.today())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	var total domain.Money
+	page := techniciansPage{base: base{"Техники", "technicians"}, Technicians: techs, Billings: domain.Billings}
 	for _, t := range techs {
-		if t.Debt() > 0 {
-			total += t.Debt()
-		}
+		page.TotalOverdue += t.Overdue()
+		page.TotalPending += t.Pending()
 	}
-	s.render(w, http.StatusOK, "technicians.html", techniciansPage{base{"Техники", "technicians"}, techs, total})
+	s.render(w, http.StatusOK, "technicians.html", page)
+}
+
+// technicianFromForm читает поля техника из формы.
+func technicianFromForm(r *http.Request) domain.Technician {
+	return domain.Technician{
+		Name:    r.PostFormValue("name"),
+		Phone:   r.PostFormValue("phone"),
+		Note:    r.PostFormValue("note"),
+		Billing: domain.Billing(r.PostFormValue("billing")),
+	}
 }
 
 func (s *Server) createTechnician(w http.ResponseWriter, r *http.Request) {
-	id, err := s.repo.CreateTechnician(r.Context(), domain.Technician{
-		Name:  r.PostFormValue("name"),
-		Phone: r.PostFormValue("phone"),
-		Note:  r.PostFormValue("note"),
-	})
+	id, err := s.repo.CreateTechnician(r.Context(), technicianFromForm(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -291,6 +332,8 @@ type technicianPage struct {
 	Payments   paymentsView
 	Today      time.Time
 	SuggestPay domain.Money
+	Billings   []domain.Billing
+	Methods    []domain.PaymentMethod
 }
 
 func (s *Server) technician(w http.ResponseWriter, r *http.Request) {
@@ -300,7 +343,7 @@ func (s *Server) technician(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	tech, err := s.repo.GetTechnician(ctx, id)
+	tech, err := s.repo.GetTechnician(ctx, id, s.today())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -348,6 +391,8 @@ func (s *Server) technician(w http.ResponseWriter, r *http.Request) {
 		Payments:   paymentsView{Payments: payments, Return: ret},
 		Today:      s.today(),
 		SuggestPay: suggest,
+		Billings:   domain.Billings,
+		Methods:    domain.PaymentMethods,
 	})
 }
 
@@ -357,13 +402,9 @@ func (s *Server) updateTechnician(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	err = s.repo.UpdateTechnician(r.Context(), domain.Technician{
-		ID:    id,
-		Name:  r.PostFormValue("name"),
-		Phone: r.PostFormValue("phone"),
-		Note:  r.PostFormValue("note"),
-	})
-	if err != nil {
+	t := technicianFromForm(r)
+	t.ID = id
+	if err := s.repo.UpdateTechnician(r.Context(), t); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -391,6 +432,7 @@ func (s *Server) createPayment(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.repo.CreatePayment(r.Context(), domain.NewPayment{
 		TechnicianID: id,
 		Amount:       amount,
+		Method:       domain.PaymentMethod(r.PostFormValue("method")),
 		PaidOn:       paidOn,
 		Note:         r.PostFormValue("note"),
 	}); err != nil {

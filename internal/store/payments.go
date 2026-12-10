@@ -15,9 +15,9 @@ func (s *Store) CreatePayment(ctx context.Context, p domain.NewPayment) (int64, 
 	}
 	var id int64
 	err := s.pool.QueryRow(ctx, `
-		INSERT INTO payments (technician_id, amount, paid_on, note)
-		SELECT id, $2, $3, $4 FROM technicians WHERE id = $1
-		RETURNING id`, p.TechnicianID, p.Amount, p.PaidOn, p.Note).Scan(&id)
+		INSERT INTO payments (technician_id, amount, method, paid_on, note)
+		SELECT id, $2, $3, $4, $5 FROM technicians WHERE id = $1
+		RETURNING id`, p.TechnicianID, p.Amount, p.Method, p.PaidOn, p.Note).Scan(&id)
 	if isNoRows(err) {
 		return 0, domain.Invalid("техник не найден")
 	}
@@ -27,7 +27,7 @@ func (s *Store) CreatePayment(ctx context.Context, p domain.NewPayment) (int64, 
 // ListPayments возвращает оплаты за период (новые сверху).
 func (s *Store) ListPayments(ctx context.Context, f domain.Filter) ([]domain.Payment, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT p.id, p.technician_id, t.name, p.order_id, p.amount, p.paid_on, p.note, p.created_at
+		SELECT p.id, p.technician_id, t.name, p.order_id, p.amount, p.method, p.paid_on, p.note, p.created_at
 		  FROM payments p JOIN technicians t ON t.id = p.technician_id
 		 WHERE p.paid_on BETWEEN $1 AND $2
 		   AND ($3::bigint = 0 OR p.technician_id = $3)
@@ -40,7 +40,7 @@ func (s *Store) ListPayments(ctx context.Context, f domain.Filter) ([]domain.Pay
 	for rows.Next() {
 		var p domain.Payment
 		if err := rows.Scan(&p.ID, &p.TechnicianID, &p.TechnicianName, &p.OrderID,
-			&p.Amount, &p.PaidOn, &p.Note, &p.CreatedAt); err != nil {
+			&p.Amount, &p.Method, &p.PaidOn, &p.Note, &p.CreatedAt); err != nil {
 			return nil, err
 		}
 		list = append(list, p)

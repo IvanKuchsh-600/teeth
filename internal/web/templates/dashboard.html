@@ -20,6 +20,7 @@
   <div class="stat">
     <span class="label">Получено денег за день</span>
     <span class="value ok">{{money .Day.Paid}}</span>
+    <span class="hint">наличные {{money .Day.PaidCash}} · Kaspi {{money .Day.PaidKaspi}}</span>
   </div>
   <div class="stat">
     <span class="label">{{monthLabel .Date}}: работ на сумму</span>
@@ -27,8 +28,9 @@
     <span class="hint">{{.Month.Units}} ед. · получено {{money .Month.Paid}}</span>
   </div>
   <div class="stat">
-    <span class="label">Техники должны всего</span>
-    <span class="value warn">{{money .TotalDebt}}</span>
+    <span class="label">Должники (срок прошёл)</span>
+    <span class="value warn">{{money .TotalOverdue}}</span>
+    <span class="hint">ещё ждём оплату: {{money .TotalPending}}</span>
   </div>
 </section>
 
@@ -55,12 +57,30 @@
     <table>
       <tbody>
       {{range .Debtors}}
-        <tr><td><a href="/technicians/{{.ID}}">{{.Name}}</a></td><td class="num nowrap warn">{{money .Debt}}</td></tr>
+        <tr>
+          <td><a href="/technicians/{{.ID}}">{{.Name}}</a> <span class="muted small">· {{.Billing.Label | lower}}</span></td>
+          <td class="num nowrap warn">{{money .Overdue}}</td>
+        </tr>
       {{end}}
       </tbody>
     </table>
     {{else}}
-    <p class="muted">Никто не должен.</p>
+    <p class="muted">Должников нет.</p>
+    {{end}}
+
+    {{if .Waiting}}
+    <h3>Ждём оплату</h3>
+    <table>
+      <tbody>
+      {{range .Waiting}}
+        <tr>
+          <td><a href="/technicians/{{.ID}}">{{.Name}}</a></td>
+          <td class="muted small nowrap">{{if eq .Billing "monthly"}}в конце месяца{{else}}сегодня{{end}}</td>
+          <td class="num nowrap">{{money .Pending}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
     {{end}}
   </section>
 </div>

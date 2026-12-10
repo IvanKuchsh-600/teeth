@@ -80,6 +80,19 @@ tbody tr:hover { background: #f9fafb; }
 
 .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #fef3c7; color: var(--warn); white-space: nowrap; }
 .badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.muted-badge { background: #eef2f6; color: var(--muted); }
+.badge.method-cash { background: var(--ok-bg); color: var(--ok); }
+.badge.method-kaspi { background: #fde8e8; color: #c81e1e; }
+h3 { font-size: 15px; margin: 18px 0 8px; color: var(--muted); font-weight: 600; }
+
+/* Переключатель-кнопки (способ оплаты, тип расчёта) */
+.choice { display: flex; gap: 8px; flex-wrap: wrap; }
+.choice label { flex-direction: row; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 8px; cursor: pointer; color: var(--text); background: #fff; }
+.choice label:has(input:checked) { border-color: var(--accent); background: #eff6ff; color: var(--accent); font-weight: 600; }
+.choice input { min-height: auto; margin: 0; }
+.pay-box { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; }
+.hint-line { font-size: 13px; color: var(--muted); }
+.hint-line.warn { color: var(--warn); }
 
 select.status-accepted { border-color: #cbd5e1; }
 select.status-ready { border-color: var(--accent); color: var(--accent); }

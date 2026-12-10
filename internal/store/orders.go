@@ -55,9 +55,9 @@ func (s *Store) CreateOrder(ctx context.Context, n domain.NewOrder) (int64, erro
 
 	if n.PaidNow && total > 0 {
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO payments (technician_id, order_id, amount, paid_on, note)
-			 VALUES ($1, $2, $3, $4, 'Оплата при сдаче работы')`,
-			n.TechnicianID, id, total, n.ReceivedOn); err != nil {
+			`INSERT INTO payments (technician_id, order_id, amount, method, paid_on, note)
+			 VALUES ($1, $2, $3, $4, $5, 'Оплата при сдаче работы')`,
+			n.TechnicianID, id, total, n.Method, n.ReceivedOn); err != nil {
 			return 0, err
 		}
 	}
@@ -67,8 +67,9 @@ func (s *Store) CreateOrder(ctx context.Context, n domain.NewOrder) (int64, erro
 // ListOrders возвращает работы за период (новые сверху) вместе со строками.
 func (s *Store) ListOrders(ctx context.Context, f domain.Filter) ([]domain.Order, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT o.id, o.technician_id, t.name, o.received_on, o.status, o.note, o.created_at,
-		       COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id = o.id), 0)::bigint
+		SELECT o.id, o.technician_id, t.name, t.billing, o.received_on, o.status, o.note, o.created_at,
+		       COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id = o.id), 0)::bigint,
+		       COALESCE((SELECT p.method FROM payments p WHERE p.order_id = o.id ORDER BY p.id LIMIT 1), '')
 		  FROM orders o JOIN technicians t ON t.id = o.technician_id
 		 WHERE o.received_on BETWEEN $1 AND $2
 		   AND ($3::bigint = 0 OR o.technician_id = $3)
@@ -83,8 +84,8 @@ func (s *Store) ListOrders(ctx context.Context, f domain.Filter) ([]domain.Order
 	var ids []int64
 	for rows.Next() {
 		var o domain.Order
-		if err := rows.Scan(&o.ID, &o.TechnicianID, &o.TechnicianName, &o.ReceivedOn,
-			&o.Status, &o.Note, &o.CreatedAt, &o.PaidOnReceipt); err != nil {
+		if err := rows.Scan(&o.ID, &o.TechnicianID, &o.TechnicianName, &o.TechnicianBilling, &o.ReceivedOn,
+			&o.Status, &o.Note, &o.CreatedAt, &o.PaidOnReceipt, &o.PaidMethod); err != nil {
 			return nil, err
 		}
 		index[o.ID] = len(orders)

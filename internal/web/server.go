@@ -26,8 +26,8 @@ var staticFS embed.FS
 type Repository interface {
 	Ping(ctx context.Context) error
 
-	ListTechnicians(ctx context.Context) ([]domain.TechnicianBalance, error)
-	GetTechnician(ctx context.Context, id int64) (domain.TechnicianBalance, error)
+	ListTechnicians(ctx context.Context, asOf time.Time) ([]domain.TechnicianBalance, error)
+	GetTechnician(ctx context.Context, id int64, asOf time.Time) (domain.TechnicianBalance, error)
 	CreateTechnician(ctx context.Context, t domain.Technician) (int64, error)
 	UpdateTechnician(ctx context.Context, t domain.Technician) error
 

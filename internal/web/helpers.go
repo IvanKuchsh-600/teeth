@@ -30,6 +30,7 @@ var templateFuncs = template.FuncMap{
 	"positive": func(m domain.Money) bool { return m > 0 },
 	"negative": func(m domain.Money) bool { return m < 0 },
 	"neg":      func(m domain.Money) domain.Money { return -m },
+	"lower":    strings.ToLower,
 }
 
 // pathID читает числовой {id} из пути.

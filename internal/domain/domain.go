@@ -83,6 +83,71 @@ type Filter struct {
 	TechnicianID int64 // 0 — все техники
 }
 
+// ---------- Тип расчёта ----------
+
+// Billing — как техник рассчитывается за работу.
+type Billing string
+
+const (
+	BillingImmediate Billing = "immediate" // сразу при сдаче работы
+	BillingMonthly   Billing = "monthly"   // в конце месяца
+)
+
+// Billings — все типы расчёта.
+var Billings = []Billing{BillingImmediate, BillingMonthly}
+
+// Label — название для интерфейса.
+func (b Billing) Label() string {
+	switch b {
+	case BillingImmediate:
+		return "Сразу"
+	case BillingMonthly:
+		return "В конце месяца"
+	}
+	return string(b)
+}
+
+// Valid проверяет, что тип расчёта известен.
+func (b Billing) Valid() bool { return b == BillingImmediate || b == BillingMonthly }
+
+// DueCutoff — работы, принятые РАНЬШЕ этой даты, уже должны быть оплачены
+// на дату asOf. Для «сразу» — всё до сегодняшнего дня, для «в конце месяца» —
+// всё до начала текущего месяца.
+func (b Billing) DueCutoff(asOf time.Time) time.Time {
+	if b == BillingMonthly {
+		from, _ := MonthRange(asOf)
+		return from
+	}
+	return DateOf(asOf)
+}
+
+// ---------- Способ оплаты ----------
+
+// PaymentMethod — способ оплаты.
+type PaymentMethod string
+
+const (
+	MethodCash  PaymentMethod = "cash"  // наличные
+	MethodKaspi PaymentMethod = "kaspi" // онлайн, Kaspi
+)
+
+// PaymentMethods — все способы оплаты.
+var PaymentMethods = []PaymentMethod{MethodCash, MethodKaspi}
+
+// Label — название для интерфейса.
+func (m PaymentMethod) Label() string {
+	switch m {
+	case MethodCash:
+		return "Наличные"
+	case MethodKaspi:
+		return "Kaspi"
+	}
+	return string(m)
+}
+
+// Valid проверяет, что способ оплаты известен.
+func (m PaymentMethod) Valid() bool { return m == MethodCash || m == MethodKaspi }
+
 // ---------- Техники ----------
 
 // Technician — зубной техник, который сдаёт работу.
@@ -91,19 +156,25 @@ type Technician struct {
 	Name      string
 	Phone     string
 	Note      string
+	Billing   Billing
 	CreatedAt time.Time
 }
 
-// Normalize обрезает пробелы в полях.
+// Normalize обрезает пробелы в полях и ставит тип расчёта по умолчанию.
 func (t *Technician) Normalize() {
 	t.Name = strings.Join(strings.Fields(t.Name), " ")
 	t.Phone = strings.TrimSpace(t.Phone)
 	t.Note = strings.TrimSpace(t.Note)
+	if t.Billing == "" {
+		t.Billing = BillingImmediate
+	}
 }
 
 // Validate проверяет поля техника.
 func (t Technician) Validate() error {
 	switch {
+	case !t.Billing.Valid():
+		return Invalid("выберите, как техник рассчитывается")
 	case t.Name == "":
 		return Invalid("укажите имя техника")
 	case utf8.RuneCountInString(t.Name) > 100:
@@ -116,15 +187,34 @@ func (t Technician) Validate() error {
 	return nil
 }
 
-// TechnicianBalance — техник и его расчёты за всё время.
+// TechnicianBalance — расчёты техника на определённую дату.
 type TechnicianBalance struct {
 	Technician
-	Accrued Money // начислено за все работы
-	Paid    Money // оплачено всего
+	Accrued    Money // стоимость всех работ на дату
+	AccruedDue Money // стоимость работ, которые к этой дате уже должны быть оплачены
+	Paid       Money // оплачено всего на дату
 }
 
-// Debt — сколько техник должен (отрицательное значение — аванс/переплата).
+// Debt — сколько техник не доплатил всего (отрицательное значение — аванс).
 func (b TechnicianBalance) Debt() Money { return b.Accrued - b.Paid }
+
+// Overdue — просроченный долг: работы, срок оплаты которых прошёл.
+// Оплаты сначала гасят самые старые работы.
+func (b TechnicianBalance) Overdue() Money {
+	if d := b.AccruedDue - b.Paid; d > 0 {
+		return d
+	}
+	return 0
+}
+
+// Pending — сумма, срок оплаты которой ещё не наступил
+// (сегодняшние работы для «сразу», текущий месяц для «в конце месяца»).
+func (b TechnicianBalance) Pending() Money {
+	if p := b.Debt() - b.Overdue(); p > 0 {
+		return p
+	}
+	return 0
+}
 
 // ---------- Виды работ ----------
 
@@ -187,15 +277,17 @@ func (i OrderItem) Total() Money { return Money(i.Quantity) * i.UnitPrice }
 
 // Order — работа, принятая от техника в определённый день.
 type Order struct {
-	ID             int64
-	TechnicianID   int64
-	TechnicianName string
-	ReceivedOn     time.Time
-	Status         OrderStatus
-	Note           string
-	Items          []OrderItem
-	PaidOnReceipt  Money // сколько оплачено вместе со сдачей работы
-	CreatedAt      time.Time
+	ID                int64
+	TechnicianID      int64
+	TechnicianName    string
+	TechnicianBilling Billing
+	ReceivedOn        time.Time
+	Status            OrderStatus
+	Note              string
+	Items             []OrderItem
+	PaidOnReceipt     Money         // сколько оплачено вместе со сдачей работы
+	PaidMethod        PaymentMethod // как оплатили при сдаче (если оплатили)
+	CreatedAt         time.Time
 }
 
 // Total — стоимость всей работы.
@@ -231,7 +323,8 @@ type NewOrder struct {
 	ReceivedOn   time.Time
 	Note         string
 	Items        []NewOrderItem
-	PaidNow      bool // деньги оставили вместе с работой
+	PaidNow      bool          // деньги оставили вместе с работой
+	Method       PaymentMethod // способ оплаты, если PaidNow
 }
 
 // MaxUnitsPerItem — защита от опечаток (например, 1100 вместо 11).
@@ -244,6 +337,9 @@ func (n NewOrder) ValidateItems() error {
 	}
 	if utf8.RuneCountInString(n.Note) > 500 {
 		return Invalid("комментарий слишком длинный (максимум 500 символов)")
+	}
+	if n.PaidNow && !n.Method.Valid() {
+		return Invalid("выберите способ оплаты: наличные или Kaspi")
 	}
 	seen := map[int64]bool{}
 	total := 0
@@ -283,6 +379,7 @@ type Payment struct {
 	TechnicianName string
 	OrderID        *int64 // заполнено, если оплата сделана при сдаче конкретной работы
 	Amount         Money
+	Method         PaymentMethod
 	PaidOn         time.Time
 	Note           string
 	CreatedAt      time.Time
@@ -292,6 +389,7 @@ type Payment struct {
 type NewPayment struct {
 	TechnicianID int64
 	Amount       Money
+	Method       PaymentMethod
 	PaidOn       time.Time
 	Note         string
 }
@@ -301,6 +399,8 @@ func (p NewPayment) Validate() error {
 	switch {
 	case p.TechnicianID <= 0:
 		return Invalid("не указан техник")
+	case !p.Method.Valid():
+		return Invalid("выберите способ оплаты: наличные или Kaspi")
 	case p.Amount <= 0:
 		return Invalid("сумма оплаты должна быть больше нуля")
 	case p.Amount > 100_000_000:
@@ -329,5 +429,7 @@ type Summary struct {
 	ByService []ServiceTotal
 	Units     int
 	Work      Money // стоимость принятых работ
-	Paid      Money // получено денег
+	Paid      Money // получено денег всего
+	PaidCash  Money // из них наличными
+	PaidKaspi Money // из них через Kaspi
 }

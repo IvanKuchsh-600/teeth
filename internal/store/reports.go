@@ -39,8 +39,11 @@ func (s *Store) Summary(ctx context.Context, f domain.Filter) (domain.Summary, e
 	}
 
 	err = s.pool.QueryRow(ctx, `
-		SELECT COALESCE(SUM(amount), 0)::bigint FROM payments
+		SELECT COALESCE(SUM(amount) FILTER (WHERE method = 'cash'), 0)::bigint,
+		       COALESCE(SUM(amount) FILTER (WHERE method = 'kaspi'), 0)::bigint
+		  FROM payments
 		 WHERE paid_on BETWEEN $1 AND $2
-		   AND ($3::bigint = 0 OR technician_id = $3)`, f.From, f.To, f.TechnicianID).Scan(&sum.Paid)
+		   AND ($3::bigint = 0 OR technician_id = $3)`, f.From, f.To, f.TechnicianID).Scan(&sum.PaidCash, &sum.PaidKaspi)
+	sum.Paid = sum.PaidCash + sum.PaidKaspi
 	return sum, err
 }

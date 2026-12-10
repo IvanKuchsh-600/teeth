@@ -60,6 +60,55 @@ func TestNewOrderValidate(t *testing.T) {
 	}
 }
 
+func TestPaidNowNeedsMethod(t *testing.T) {
+	day := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	n := NewOrder{TechnicianID: 1, ReceivedOn: day, PaidNow: true, Items: []NewOrderItem{{ServiceID: 1, Quantity: 1}}}
+	if err := n.Validate(); err == nil {
+		t.Error("оплата без способа должна быть ошибкой")
+	}
+	n.Method = MethodKaspi
+	if err := n.Validate(); err != nil {
+		t.Errorf("оплата Kaspi отклонена: %v", err)
+	}
+}
+
+func TestDueCutoff(t *testing.T) {
+	asOf := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	if got := BillingImmediate.DueCutoff(asOf); !got.Equal(asOf) {
+		t.Errorf("immediate cutoff = %v, want %v", got, asOf)
+	}
+	want := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if got := BillingMonthly.DueCutoff(asOf); !got.Equal(want) {
+		t.Errorf("monthly cutoff = %v, want %v", got, want)
+	}
+}
+
+func TestOverdueAndPending(t *testing.T) {
+	cases := []struct {
+		name                     string
+		accrued, due, paid       Money
+		debt, overdue, pending   Money
+	}{
+		// Сегодня сдал на 2000, вчерашние 3000 не оплатил, заплатил 1000.
+		{"частично", 5000, 3000, 1000, 4000, 2000, 2000},
+		// Оплата сначала гасит старый долг.
+		{"старое погашено", 5000, 3000, 4000, 1000, 0, 1000},
+		// Всё оплачено.
+		{"всё оплачено", 5000, 3000, 5000, 0, 0, 0},
+		// Переплата (аванс).
+		{"аванс", 5000, 3000, 6000, -1000, 0, 0},
+		// Только сегодняшняя работа, не оплачена — ещё не должник.
+		{"только сегодня", 2000, 0, 0, 2000, 0, 2000},
+	}
+	for _, c := range cases {
+		b := TechnicianBalance{Accrued: c.accrued, AccruedDue: c.due, Paid: c.paid}
+		if b.Debt() != c.debt || b.Overdue() != c.overdue || b.Pending() != c.pending {
+			t.Errorf("%s: debt/overdue/pending = %d/%d/%d, want %d/%d/%d",
+				c.name, b.Debt(), b.Overdue(), b.Pending(), c.debt, c.overdue, c.pending)
+		}
+	}
+}
+
 func TestMonthRange(t *testing.T) {
 	from, to := MonthRange(time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC))
 	if from.Day() != 1 || to.Day() != 28 || to.Month() != time.February {

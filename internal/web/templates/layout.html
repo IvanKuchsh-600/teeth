@@ -49,7 +49,11 @@
         {{if .Note}}<div class="muted small">{{.Note}}</div>{{end}}
       </td>
       <td class="num nowrap">{{money .Total}}</td>
-      <td>{{if .PaidImmediately}}<span class="badge ok">сразу</span>{{else}}<span class="badge">в счёт</span>{{end}}</td>
+      <td>
+        {{if .PaidImmediately}}<span class="badge ok">{{.PaidMethod.Label}}</span>
+        {{else if eq .TechnicianBilling "monthly"}}<span class="badge muted-badge">в конце месяца</span>
+        {{else}}<span class="badge">оплата позже</span>{{end}}
+      </td>
       <td>
         <form method="post" action="/orders/{{.ID}}/status">
           <input type="hidden" name="return" value="{{$.Return}}">
@@ -92,6 +96,7 @@
       <th>Дата</th>
       {{if .ShowTech}}<th>Техник</th>{{end}}
       <th class="num">Сумма</th>
+      <th>Способ</th>
       <th>Комментарий</th>
       <th></th>
     </tr>
@@ -102,6 +107,7 @@
       <td class="nowrap">{{date .PaidOn}}</td>
       {{if $.ShowTech}}<td><a href="/technicians/{{.TechnicianID}}">{{.TechnicianName}}</a></td>{{end}}
       <td class="num nowrap">{{money .Amount}}</td>
+      <td><span class="badge method-{{.Method}}">{{.Method.Label}}</span></td>
       <td>{{.Note}}</td>
       <td>
         {{if .OrderID}}
@@ -120,7 +126,7 @@
     <tr>
       <td colspan="{{if .ShowTech}}2{{else}}1{{end}}">Итого</td>
       <td class="num nowrap">{{money .Total}}</td>
-      <td colspan="2"></td>
+      <td colspan="3"></td>
     </tr>
   </tfoot>
 </table>

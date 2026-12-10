@@ -1,7 +1,10 @@
 {{define "content"}}
 <div class="page-head">
   <h1>Техники</h1>
-  <span class="muted">Должны всего: <strong class="warn">{{money .TotalDebt}}</strong></span>
+  <span class="muted">
+    Должники: <strong class="warn">{{money .TotalOverdue}}</strong>
+    · ждём оплату: <strong>{{money .TotalPending}}</strong>
+  </span>
 </div>
 
 <section class="card">
@@ -9,19 +12,29 @@
   <div class="table-scroll">
   <table>
     <thead>
-      <tr><th>Имя</th><th>Телефон</th><th class="num">Работ на сумму</th><th class="num">Оплачено</th><th class="num">Долг</th></tr>
+      <tr>
+        <th>Имя</th>
+        <th>Телефон</th>
+        <th>Расчёт</th>
+        <th class="num">Работ на сумму</th>
+        <th class="num">Оплачено</th>
+        <th class="num">Просрочено</th>
+        <th class="num">Ждём оплату</th>
+      </tr>
     </thead>
     <tbody>
     {{range .Technicians}}
       <tr>
         <td><a href="/technicians/{{.ID}}">{{.Name}}</a></td>
         <td class="nowrap">{{.Phone}}</td>
+        <td class="nowrap">{{.Billing.Label}}</td>
         <td class="num nowrap">{{money .Accrued}}</td>
         <td class="num nowrap">{{money .Paid}}</td>
+        <td class="num nowrap">{{if positive .Overdue}}<span class="warn">{{money .Overdue}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
         <td class="num nowrap">
-          {{if positive .Debt}}<span class="warn">{{money .Debt}}</span>
+          {{if positive .Pending}}{{money .Pending}}
           {{else if negative .Debt}}<span class="ok">аванс {{money (neg .Debt)}}</span>
-          {{else}}<span class="muted">0 ₸</span>{{end}}
+          {{else}}<span class="muted">—</span>{{end}}
         </td>
       </tr>
     {{end}}
@@ -38,6 +51,14 @@
   <form method="post" action="/technicians" class="form">
     <label>Имя <input name="name" required maxlength="100"></label>
     <label>Телефон <input name="phone" maxlength="50" inputmode="tel"></label>
+    <div>
+      <div class="hint-line">Как рассчитывается</div>
+      <div class="choice">
+        {{range $i, $b := .Billings}}
+        <label><input type="radio" name="billing" value="{{$b}}" {{if eq $i 0}}checked{{end}}> {{$b.Label}}</label>
+        {{end}}
+      </div>
+    </div>
     <label>Заметка <input name="note" maxlength="500"></label>
     <div class="actions"><button class="btn primary">Добавить</button></div>
   </form>
