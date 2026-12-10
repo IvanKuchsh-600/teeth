@@ -81,7 +81,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		Saved:     r.URL.Query().Get("saved") == "1",
 		Day:       daySum,
 		Month:     monthSum,
-		Orders:    ordersView{Orders: orders, Return: "/?date=" + day.Format(domain.DateLayout), ShowTech: true, Today: s.today()},
+		Orders:    ordersView{Orders: orders, Return: "/?date=" + day.Format(domain.DateLayout), ShowTech: true},
 		Payments:  paymentsView{Payments: payments, Return: "/?date=" + day.Format(domain.DateLayout), ShowTech: true},
 	}
 	for _, t := range techs {
@@ -254,15 +254,8 @@ func (s *Server) setOrdersPayment(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, id)
 		}
 	}
+	// Оплата всегда записывается сегодняшним днём.
 	paidOn := s.today()
-	if v := r.PostFormValue("date"); v != "" {
-		d, err := domain.ParseDate(v)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		paidOn = d
-	}
 
 	var err error
 	switch action := r.PostFormValue("action"); action {
@@ -406,7 +399,7 @@ func (s *Server) technician(w http.ResponseWriter, r *http.Request) {
 		NextMonth:  from.AddDate(0, 1, 0),
 		UnpaidView: unpaidView,
 		Summary:    sum,
-		Orders:     ordersView{Orders: orders, Return: ret, Today: s.today()},
+		Orders:     ordersView{Orders: orders, Return: ret},
 		Payments:   paymentsView{Payments: payments, Return: ret},
 		Billings:   domain.Billings,
 	})

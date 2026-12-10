@@ -32,7 +32,6 @@
   <span class="small">Выбрано: <strong data-selected-count>0</strong></span>
   {{if .HasUnpaid}}<button type="button" class="btn small ghost" data-select-unpaid>Выбрать все неоплаченные</button>{{end}}
   <span class="bulk-actions">
-    <label class="inline-date">Дата оплаты <input type="date" name="date" value="{{iso .Today}}"></label>
     <button class="btn small" name="action" value="cash">Оплачено наличными</button>
     <button class="btn small" name="action" value="kaspi">Оплачено Kaspi</button>
     <button class="btn small ghost" name="action" value="unpaid">Не оплачено</button>

@@ -71,7 +71,6 @@ type ordersView struct {
 	Orders   []domain.Order
 	Return   string
 	ShowTech bool
-	Today    time.Time // дата оплаты по умолчанию для массовой отметки
 }
 
 // HasUnpaid — есть ли в списке неоплаченные работы.
