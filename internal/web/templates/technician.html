@@ -38,8 +38,8 @@
   </div>
 </section>
 
-<section class="card narrow">
-  <h2>Принять оплату</h2>
+<section class="card narrow" id="pay">
+  <h2>Принять оплату / погасить долг</h2>
   <form method="post" action="/technicians/{{.Tech.ID}}/payments" class="form">
     <input type="hidden" name="return" value="{{.Orders.Return}}">
     <div class="row-2">

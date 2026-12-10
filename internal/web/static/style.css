@@ -92,6 +92,7 @@ h3 { font-size: 15px; margin: 18px 0 8px; color: var(--muted); font-weight: 600;
 .choice input { min-height: auto; margin: 0; }
 .pay-box { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; }
 .hint-line { font-size: 13px; color: var(--muted); }
+.quick-pay { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 .hint-line.warn { color: var(--warn); }
 
 select.status-accepted { border-color: #cbd5e1; }

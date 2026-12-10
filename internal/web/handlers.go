@@ -20,6 +20,7 @@ type dashboardPage struct {
 	Prev, Next time.Time
 	IsToday    bool
 	Saved      bool
+	PaidSaved  bool
 	Day        domain.Summary
 	Month      domain.Summary
 	Orders     ordersView
@@ -74,16 +75,17 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := dashboardPage{
-		base:     base{"Сводка", "dashboard"},
-		Date:     day,
-		Prev:     day.AddDate(0, 0, -1),
-		Next:     day.AddDate(0, 0, 1),
-		IsToday:  day.Equal(s.today()),
-		Saved:    r.URL.Query().Get("saved") == "1",
-		Day:      daySum,
-		Month:    monthSum,
-		Orders:   ordersView{Orders: orders, Return: "/?date=" + day.Format(domain.DateLayout), ShowTech: true, Statuses: domain.OrderStatuses},
-		Payments: paymentsView{Payments: payments, Return: "/?date=" + day.Format(domain.DateLayout), ShowTech: true},
+		base:      base{"Сводка", "dashboard"},
+		Date:      day,
+		Prev:      day.AddDate(0, 0, -1),
+		Next:      day.AddDate(0, 0, 1),
+		IsToday:   day.Equal(s.today()),
+		Saved:     r.URL.Query().Get("saved") == "1",
+		PaidSaved: r.URL.Query().Get("paid") == "1",
+		Day:       daySum,
+		Month:     monthSum,
+		Orders:    ordersView{Orders: orders, Return: "/?date=" + day.Format(domain.DateLayout), ShowTech: true, Statuses: domain.OrderStatuses},
+		Payments:  paymentsView{Payments: payments, Return: "/?date=" + day.Format(domain.DateLayout), ShowTech: true},
 	}
 	for _, t := range techs {
 		if t.Overdue() > 0 {
@@ -424,10 +426,13 @@ func (s *Server) createPayment(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	paidOn, err := domain.ParseDate(r.PostFormValue("date"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
+	// Без даты (быстрая оплата со сводки) — сегодня.
+	paidOn := s.today()
+	if v := r.PostFormValue("date"); v != "" {
+		if paidOn, err = domain.ParseDate(v); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if _, err := s.repo.CreatePayment(r.Context(), domain.NewPayment{
 		TechnicianID: id,
