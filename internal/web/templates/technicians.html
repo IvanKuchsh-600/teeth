@@ -1,9 +1,9 @@
 {{define "content"}}
 <div class="page-head">
-  <h1>Техники</h1>
+  <h1>Кабинеты</h1>
   <span class="muted">
     Должники: <strong class="warn">{{money .TotalOverdue}}</strong>
-    · ждём оплату: <strong>{{money .TotalPending}}</strong>
+    · ещё не оплачено (срок не наступил): <strong>{{money .TotalPending}}</strong>
   </span>
 </div>
 
@@ -13,13 +13,14 @@
   <table>
     <thead>
       <tr>
-        <th>Имя</th>
+        <th>Кабинет</th>
         <th>Телефон</th>
+        <th>Курьер</th>
         <th>Расчёт</th>
         <th class="num">Работ на сумму</th>
         <th class="num">Оплачено</th>
-        <th class="num">Просрочено</th>
-        <th class="num">Ждём оплату</th>
+        <th class="num">Должен</th>
+        <th class="num">Срок не наступил</th>
       </tr>
     </thead>
     <tbody>
@@ -27,6 +28,7 @@
       <tr>
         <td><a href="/technicians/{{.ID}}">{{.Name}}</a></td>
         <td class="nowrap">{{.Phone}}</td>
+        <td class="nowrap">{{if .CourierName}}{{.CourierName}}{{else}}<span class="warn">не назначен</span>{{end}}</td>
         <td class="nowrap">{{.Billing.Label}}</td>
         <td class="num nowrap">{{money .Accrued}}</td>
         <td class="num nowrap">{{money .Paid}}</td>
@@ -42,15 +44,21 @@
   </table>
   </div>
   {{else}}
-  <p class="muted">Пока нет ни одного техника. Добавьте первого ниже или прямо при приёме работы.</p>
+  <p class="muted">Пока нет ни одного кабинета. Добавьте первый ниже или прямо при приёме работы.</p>
   {{end}}
 </section>
 
 <section class="card narrow">
-  <h2>Добавить техника</h2>
+  <h2>Добавить кабинет</h2>
   <form method="post" action="/technicians" class="form">
-    <label>Имя <input name="name" required maxlength="100"></label>
+    <label>Название <input name="name" required maxlength="100"></label>
     <label>Телефон <input name="phone" maxlength="50" inputmode="tel"></label>
+    <label>Курьер
+      <select name="courier_id">
+        <option value="">— не назначен —</option>
+        {{range .Couriers}}{{if .Active}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
+      </select>
+    </label>
     <div>
       <div class="hint-line">Как рассчитывается</div>
       <div class="choice">

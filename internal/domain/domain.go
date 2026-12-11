@@ -77,11 +77,47 @@ func MonthRange(t time.Time) (from, to time.Time) {
 	return from, to
 }
 
-// Filter — общий фильтр по периоду и (необязательно) технику.
+// IsWeekend — суббота или воскресенье.
+func IsWeekend(t time.Time) bool {
+	return t.Weekday() == time.Saturday || t.Weekday() == time.Sunday
+}
+
+// NextWorkday — следующий рабочий день (пн–пт) после даты.
+// Так считается день развоза работы: после пятницы и выходных — понедельник.
+func NextWorkday(t time.Time) time.Time {
+	d := DateOf(t).AddDate(0, 0, 1)
+	for IsWeekend(d) {
+		d = d.AddDate(0, 0, 1)
+	}
+	return d
+}
+
+// PrevWorkday — предыдущий рабочий день (пн–пт) перед датой.
+func PrevWorkday(t time.Time) time.Time {
+	d := DateOf(t).AddDate(0, 0, -1)
+	for IsWeekend(d) {
+		d = d.AddDate(0, 0, -1)
+	}
+	return d
+}
+
+// RouteDay — ближайший день развоза начиная с даты (в выходные — понедельник).
+func RouteDay(t time.Time) time.Time {
+	d := DateOf(t)
+	for IsWeekend(d) {
+		d = d.AddDate(0, 0, 1)
+	}
+	return d
+}
+
+// Filter — общий фильтр по периоду и (необязательно) кабинету.
 type Filter struct {
 	From, To     time.Time
-	TechnicianID int64 // 0 — все техники
-	UnpaidOnly   bool  // только неоплаченные работы (для списка работ)
+	TechnicianID int64     // 0 — все кабинеты
+	UnpaidOnly   bool      // только неоплаченные работы (для списка работ)
+	DeliverOn    time.Time // только работы с этим днём развоза (если задан)
+	CourierID    int64     // только кабинеты этого курьера (0 — все)
+	NoCourier    bool      // только кабинеты без курьера
 }
 
 // AllTime — фильтр «за всё время».
@@ -119,9 +155,10 @@ func (b Billing) Label() string {
 // Valid проверяет, что тип расчёта известен.
 func (b Billing) Valid() bool { return b == BillingImmediate || b == BillingMonthly }
 
-// DueCutoff — работы, принятые РАНЬШЕ этой даты, уже должны быть оплачены
-// на дату asOf. Для «сразу» — всё до сегодняшнего дня, для «в конце месяца» —
-// всё до начала текущего месяца.
+// DueCutoff — граница срока оплаты на дату asOf.
+// Для «сразу» — работы, доставленные (день развоза) РАНЬШЕ этой даты:
+// деньги отдают курьеру при доставке, не отдал — со следующего дня должник.
+// Для «в конце месяца» — работы, принятые раньше начала текущего месяца.
 func (b Billing) DueCutoff(asOf time.Time) time.Time {
 	if b == BillingMonthly {
 		from, _ := MonthRange(asOf)
@@ -157,16 +194,19 @@ func (m PaymentMethod) Label() string {
 // Valid проверяет, что способ оплаты известен.
 func (m PaymentMethod) Valid() bool { return m == MethodCash || m == MethodKaspi }
 
-// ---------- Техники ----------
+// ---------- Кабинеты ----------
 
-// Technician — зубной техник, который сдаёт работу.
+// Technician — кабинет (зуботехническая лаборатория/стоматология), который сдаёт работу.
+// В интерфейсе называется «кабинет».
 type Technician struct {
-	ID        int64
-	Name      string
-	Phone     string
-	Note      string
-	Billing   Billing
-	CreatedAt time.Time
+	ID          int64
+	Name        string
+	Phone       string
+	Note        string
+	Billing     Billing
+	CourierID   int64  // 0 — курьер не назначен
+	CourierName string // только для чтения
+	CreatedAt   time.Time
 }
 
 // Normalize обрезает пробелы в полях и ставит тип расчёта по умолчанию.
@@ -183,11 +223,13 @@ func (t *Technician) Normalize() {
 func (t Technician) Validate() error {
 	switch {
 	case !t.Billing.Valid():
-		return Invalid("выберите, как техник рассчитывается")
+		return Invalid("выберите, как кабинет рассчитывается")
+	case t.CourierID < 0:
+		return Invalid("неверный курьер")
 	case t.Name == "":
-		return Invalid("укажите имя техника")
+		return Invalid("укажите название кабинета")
 	case utf8.RuneCountInString(t.Name) > 100:
-		return Invalid("имя техника слишком длинное (максимум 100 символов)")
+		return Invalid("название кабинета слишком длинное (максимум 100 символов)")
 	case utf8.RuneCountInString(t.Phone) > 50:
 		return Invalid("телефон слишком длинный")
 	case utf8.RuneCountInString(t.Note) > 500:
@@ -293,6 +335,7 @@ type Order struct {
 	TechnicianName    string
 	TechnicianBilling Billing
 	ReceivedOn        time.Time
+	DeliverOn         time.Time // день развоза курьером
 	Status            OrderStatus
 	Note              string
 	Items             []OrderItem
@@ -321,6 +364,9 @@ func (o Order) Units() int {
 
 // Paid — работа оплачена полностью.
 func (o Order) Paid() bool { return o.PaidAmount > 0 && o.PaidAmount >= o.Total() }
+
+// PartiallyPaid — за работу отдали часть денег.
+func (o Order) PartiallyPaid() bool { return o.PaidAmount > 0 && o.PaidAmount < o.Total() }
 
 // MaxBulkOrders — сколько работ можно отметить за один раз.
 const MaxBulkOrders = 500
@@ -390,7 +436,7 @@ func (n NewOrder) ValidateItems() error {
 // Validate проверяет приём работы целиком.
 func (n NewOrder) Validate() error {
 	if n.TechnicianID <= 0 {
-		return Invalid("выберите техника")
+		return Invalid("выберите кабинет")
 	}
 	return n.ValidateItems()
 }
@@ -423,7 +469,7 @@ type NewPayment struct {
 func (p NewPayment) Validate() error {
 	switch {
 	case p.TechnicianID <= 0:
-		return Invalid("не указан техник")
+		return Invalid("не указан кабинет")
 	case !p.Method.Valid():
 		return Invalid("выберите способ оплаты: наличные или Kaspi")
 	case p.Amount <= 0:
@@ -459,4 +505,155 @@ type Summary struct {
 	Paid       Money // денег получено за период (по дате оплаты)
 	PaidCash   Money // из них наличными
 	PaidKaspi  Money // из них через Kaspi
+}
+
+// ---------- Курьеры и развоз ----------
+
+// Courier — курьер, который развозит работы по своим кабинетам.
+type Courier struct {
+	ID     int64
+	Name   string
+	Active bool
+}
+
+// Normalize обрезает пробелы в имени.
+func (c *Courier) Normalize() { c.Name = strings.Join(strings.Fields(c.Name), " ") }
+
+// Validate проверяет данные курьера.
+func (c Courier) Validate() error {
+	switch {
+	case c.Name == "":
+		return Invalid("укажите имя курьера")
+	case utf8.RuneCountInString(c.Name) > 100:
+		return Invalid("имя курьера слишком длинное (максимум 100 символов)")
+	}
+	return nil
+}
+
+// CourierSummary — курьер и число его кабинетов.
+type CourierSummary struct {
+	Courier
+	Cabinets int
+}
+
+// StopMarkKind — отметка курьера по кабинету. Без отметки кабинет отдаёт всё наличными.
+type StopMarkKind string
+
+const (
+	MarkKaspi   StopMarkKind = "kaspi"    // отдал всё через Kaspi
+	MarkPartial StopMarkKind = "partial"  // отдал часть
+	MarkNotPaid StopMarkKind = "not_paid" // не отдал
+)
+
+// StopMark — отметка курьера.
+type StopMark struct {
+	Kind   StopMarkKind
+	Amount Money         // для «отдал часть»
+	Method PaymentMethod // для «отдал часть»
+}
+
+// Validate проверяет отметку.
+func (m StopMark) Validate() error {
+	switch m.Kind {
+	case MarkKaspi, MarkNotPaid:
+		return nil
+	case MarkPartial:
+		if m.Amount <= 0 {
+			return Invalid("впишите сумму, которую отдали")
+		}
+		if m.Amount > 100_000_000 {
+			return Invalid("слишком большая сумма")
+		}
+		if !m.Method.Valid() {
+			return Invalid("выберите способ оплаты: наличные или Kaspi")
+		}
+		return nil
+	}
+	return Invalid("неизвестная отметка")
+}
+
+// RouteStop — кабинет в маршруте курьера на день.
+type RouteStop struct {
+	Technician
+	Deliveries []Order // работы, которые нужно отвезти в этот день
+	Due        Money   // сколько осталось забрать (с учётом старого долга)
+	OldDebt    Money   // из них долг с прошлых дней
+	Collected  Money   // сколько уже получено по этому маршруту (после закрытия)
+	Mark       *StopMark
+}
+
+// Collect — сколько и как будет получено при закрытии маршрута.
+func (s RouteStop) Collect() (Money, PaymentMethod) {
+	if s.Due <= 0 {
+		return 0, ""
+	}
+	if s.Mark == nil {
+		return s.Due, MethodCash
+	}
+	switch s.Mark.Kind {
+	case MarkKaspi:
+		return s.Due, MethodKaspi
+	case MarkPartial:
+		return min(s.Mark.Amount, s.Due), s.Mark.Method
+	}
+	return 0, ""
+}
+
+// CollectAmount — сумма, которая будет получена при закрытии.
+func (s RouteStop) CollectAmount() Money { a, _ := s.Collect(); return a }
+
+// Left — сколько останется долга после закрытия маршрута.
+func (s RouteStop) Left() Money { return s.Due - s.CollectAmount() }
+
+// MarkKind — отметка как строка для шаблона ("" — без отметки, отдаёт наличными).
+func (s RouteStop) MarkKind() string {
+	if s.Mark == nil {
+		return ""
+	}
+	return string(s.Mark.Kind)
+}
+
+// Route — маршрут курьера на день.
+type Route struct {
+	Courier   Courier
+	Date      time.Time
+	Stops     []RouteStop
+	Closed    bool
+	ClosedAt  time.Time
+	Collected Money
+}
+
+// TotalDue — сколько всего нужно забрать по маршруту.
+func (r Route) TotalDue() Money {
+	var sum Money
+	for _, s := range r.Stops {
+		sum += s.Due
+	}
+	return sum
+}
+
+// TotalBy — сколько будет получено указанным способом при закрытии.
+func (r Route) TotalBy(m PaymentMethod) Money {
+	var sum Money
+	for _, s := range r.Stops {
+		if a, method := s.Collect(); method == m {
+			sum += a
+		}
+	}
+	return sum
+}
+
+// TotalCash — ожидается наличными.
+func (r Route) TotalCash() Money { return r.TotalBy(MethodCash) }
+
+// TotalKaspi — ожидается через Kaspi.
+func (r Route) TotalKaspi() Money { return r.TotalBy(MethodKaspi) }
+
+// TotalLeft — сколько останется долга после закрытия.
+func (r Route) TotalLeft() Money {
+	var sum Money
+	for _, s := range r.Stops {
+		sum += s.Left()
+	}
+	return sum
 }

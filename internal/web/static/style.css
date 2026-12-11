@@ -144,6 +144,29 @@ legend { color: var(--muted); font-size: 14px; padding: 0 4px; }
 .alert.ok { background: var(--ok-bg); color: var(--ok); }
 .alert.error { background: var(--error-bg); color: var(--error); }
 
+/* Развоз */
+.stops { display: flex; flex-direction: column; gap: 10px; }
+.stop { border: 1px solid var(--border); border-left: 4px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.stop-mark- { border-left-color: var(--ok); }
+.stop-mark-kaspi { border-left-color: #c81e1e; }
+.stop-mark-partial, .stop-mark-not_paid, .stop-debt { border-left-color: #f59e0b; background: #fffbeb; }
+.stop-done { border-left-color: var(--ok); }
+.stop-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.stop-name { font-weight: 700; font-size: 16px; margin-right: 6px; }
+.stop-money { text-align: right; font-variant-numeric: tabular-nums; }
+.stop-items { font-size: 14px; }
+.stop-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mark-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn.active { border-color: var(--accent); background: #eff6ff; color: var(--accent); font-weight: 600; }
+.btn.active.danger { border-color: #f59e0b; background: #fffbeb; color: var(--warn); }
+details.partial summary { list-style: none; }
+details.partial summary::-webkit-details-marker { display: none; }
+details.partial[open] { flex-basis: 100%; }
+details.partial[open] summary { margin-bottom: 6px; }
+.stop-status { color: var(--muted); flex-basis: 100%; }
+.close-route { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.alert { background: #eef2f6; }
+
 @media (max-width: 720px) {
   .grid-2, .row-2 { grid-template-columns: 1fr; }
   h1 { font-size: 20px; }

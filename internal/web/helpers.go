@@ -16,6 +16,8 @@ var monthsNominative = [...]string{"Январь", "Февраль", "Март",
 
 var weekdays = [...]string{"Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"}
 
+var weekdaysShort = [...]string{"вс", "пн", "вт", "ср", "чт", "пт", "сб"}
+
 func monthLabel(t time.Time) string {
 	return fmt.Sprintf("%s %d", monthsNominative[t.Month()-1], t.Year())
 }
@@ -23,6 +25,8 @@ func monthLabel(t time.Time) string {
 var templateFuncs = template.FuncMap{
 	"money":   func(m domain.Money) string { return m.String() },
 	"date":    func(t time.Time) string { return t.Format("02.01.2006") },
+	"short":   func(t time.Time) string { return weekdaysShort[t.Weekday()] + " " + t.Format("02.01") },
+	"clock":   func(t time.Time) string { return t.Format("15:04") },
 	"iso":     func(t time.Time) string { return t.Format(domain.DateLayout) },
 	"month":   func(t time.Time) string { return t.Format("2006-01") },
 	"weekday": func(t time.Time) string { return weekdays[t.Weekday()] },

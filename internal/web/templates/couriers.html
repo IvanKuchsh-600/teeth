@@ -1,0 +1,38 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>Курьеры</h1>
+  <a class="btn primary" href="/routes">Развоз →</a>
+</div>
+
+<section class="card narrow">
+  <p class="muted">Кабинеты назначаются курьеру на странице кабинета («Изменить данные кабинета» → «Курьер»).</p>
+  {{if .Couriers}}
+  <table>
+    <tbody>
+    {{range .Couriers}}
+      <tr>
+        <td colspan="4">
+          <form method="post" action="/couriers/{{.ID}}" class="inline-form">
+            <input name="name" value="{{.Name}}" required maxlength="100">
+            <span class="muted small nowrap">кабинетов: {{.Cabinets}}</span>
+            <label class="check"><input type="checkbox" name="active" value="1" {{if .Active}}checked{{end}}> работает</label>
+            <button class="btn small">Сохранить</button>
+          </form>
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">Курьеров пока нет.</p>
+  {{end}}
+</section>
+
+<section class="card narrow">
+  <h2>Добавить курьера</h2>
+  <form method="post" action="/couriers" class="inline-form">
+    <input name="name" required maxlength="100" placeholder="Имя">
+    <button class="btn primary small">Добавить</button>
+  </form>
+</section>
+{{end}}

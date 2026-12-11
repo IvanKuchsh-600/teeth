@@ -102,6 +102,7 @@ type orderForm struct {
 	TechnicianID         int64
 	NewTechnician        string
 	NewTechnicianBilling domain.Billing
+	NewTechnicianCourier int64
 	Date                 string
 	Qty                  map[int64]string
 	PaidNow              bool
@@ -117,6 +118,7 @@ type orderPage struct {
 	Services    []domain.Service
 	Billings    []domain.Billing
 	Methods     []domain.PaymentMethod
+	Couriers    []domain.CourierSummary
 }
 
 func (s *Server) newOrder(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +154,13 @@ func (s *Server) renderOrderForm(w http.ResponseWriter, r *http.Request, status 
 		s.fail(w, r, err)
 		return
 	}
+	couriers, err := s.repo.ListCouriers(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	s.render(w, status, "order_new.html", orderPage{
+		Couriers:    couriers,
 		base:        base{"Приём работы", "order"},
 		Error:       errMsg,
 		Form:        form,
@@ -185,6 +193,7 @@ func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 		Qty:                  map[int64]string{},
 	}
 	form.TechnicianID, _ = strconv.ParseInt(r.PostFormValue("technician_id"), 10, 64)
+	form.NewTechnicianCourier, _ = strconv.ParseInt(r.PostFormValue("new_technician_courier"), 10, 64)
 
 	n := domain.NewOrder{TechnicianID: form.TechnicianID, Note: form.Note, PaidNow: form.PaidNow, Method: form.Method}
 	var formErr error
@@ -213,11 +222,12 @@ func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	if formErr == nil && n.TechnicianID == 0 {
 		if form.NewTechnician == "" {
-			formErr = domain.Invalid("выберите техника из списка или впишите имя нового")
+			formErr = domain.Invalid("выберите кабинет из списка или впишите название нового")
 		} else {
 			id, err := s.repo.CreateTechnician(ctx, domain.Technician{
-				Name:    form.NewTechnician,
-				Billing: form.NewTechnicianBilling,
+				Name:      form.NewTechnician,
+				Billing:   form.NewTechnicianBilling,
+				CourierID: form.NewTechnicianCourier,
 			})
 			if err != nil {
 				formErr = err
@@ -294,6 +304,7 @@ type techniciansPage struct {
 	TotalOverdue domain.Money
 	TotalPending domain.Money
 	Billings     []domain.Billing
+	Couriers     []domain.CourierSummary
 }
 
 func (s *Server) technicians(w http.ResponseWriter, r *http.Request) {
@@ -302,7 +313,12 @@ func (s *Server) technicians(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	page := techniciansPage{base: base{"Техники", "technicians"}, Technicians: techs, Billings: domain.Billings}
+	couriers, err := s.repo.ListCouriers(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	page := techniciansPage{base: base{"Кабинеты", "technicians"}, Technicians: techs, Billings: domain.Billings, Couriers: couriers}
 	for _, t := range techs {
 		page.TotalOverdue += t.Overdue()
 		page.TotalPending += t.Pending()
@@ -310,13 +326,15 @@ func (s *Server) technicians(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "technicians.html", page)
 }
 
-// technicianFromForm читает поля техника из формы.
+// technicianFromForm читает поля кабинета из формы.
 func technicianFromForm(r *http.Request) domain.Technician {
+	courierID, _ := strconv.ParseInt(r.PostFormValue("courier_id"), 10, 64)
 	return domain.Technician{
-		Name:    r.PostFormValue("name"),
-		Phone:   r.PostFormValue("phone"),
-		Note:    r.PostFormValue("note"),
-		Billing: domain.Billing(r.PostFormValue("billing")),
+		Name:      r.PostFormValue("name"),
+		Phone:     r.PostFormValue("phone"),
+		Note:      r.PostFormValue("note"),
+		Billing:   domain.Billing(r.PostFormValue("billing")),
+		CourierID: courierID,
 	}
 }
 
@@ -340,6 +358,7 @@ type technicianPage struct {
 	Orders     ordersView
 	Payments   paymentsView
 	Billings   []domain.Billing
+	Couriers   []domain.CourierSummary
 }
 
 func (s *Server) technician(w http.ResponseWriter, r *http.Request) {
@@ -391,7 +410,13 @@ func (s *Server) technician(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	couriers, err := s.repo.ListCouriers(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	s.render(w, http.StatusOK, "technician.html", technicianPage{
+		Couriers:   couriers,
 		base:       base{tech.Name, "technicians"},
 		Tech:       tech,
 		Month:      from,

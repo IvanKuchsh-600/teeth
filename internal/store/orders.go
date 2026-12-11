@@ -23,13 +23,13 @@ func (s *Store) CreateOrder(ctx context.Context, n domain.NewOrder) (int64, erro
 		return 0, err
 	}
 	if !exists {
-		return 0, domain.Invalid("техник не найден")
+		return 0, domain.Invalid("кабинет не найден")
 	}
 
 	var id int64
 	if err := tx.QueryRow(ctx,
-		`INSERT INTO orders (technician_id, received_on, note) VALUES ($1, $2, $3) RETURNING id`,
-		n.TechnicianID, n.ReceivedOn, n.Note).Scan(&id); err != nil {
+		`INSERT INTO orders (technician_id, received_on, deliver_on, note) VALUES ($1, $2, $3, $4) RETURNING id`,
+		n.TechnicianID, n.ReceivedOn, domain.NextWorkday(n.ReceivedOn), n.Note).Scan(&id); err != nil {
 		return 0, err
 	}
 
@@ -67,10 +67,14 @@ func (s *Store) CreateOrder(ctx context.Context, n domain.NewOrder) (int64, erro
 
 // ListOrders возвращает работы за период (новые сверху) вместе со строками и статусом оплаты.
 func (s *Store) ListOrders(ctx context.Context, f domain.Filter) ([]domain.Order, error) {
+	var deliverOn *time.Time
+	if !f.DeliverOn.IsZero() {
+		deliverOn = &f.DeliverOn
+	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT x.id, x.technician_id, x.name, x.billing, x.received_on, x.status, x.note, x.created_at,
+		SELECT x.id, x.technician_id, x.name, x.billing, x.received_on, x.deliver_on, x.status, x.note, x.created_at,
 		       x.paid, x.method
-		  FROM (SELECT o.id, o.technician_id, t.name, t.billing, o.received_on, o.status, o.note, o.created_at,
+		  FROM (SELECT o.id, o.technician_id, t.name, t.billing, o.received_on, o.deliver_on, o.status, o.note, o.created_at,
 		               COALESCE((SELECT SUM(oi.quantity * oi.unit_price)
 		                           FROM order_items oi WHERE oi.order_id = o.id), 0)::bigint AS total,
 		               COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id = o.id), 0)::bigint AS paid,
@@ -78,9 +82,13 @@ func (s *Store) ListOrders(ctx context.Context, f domain.Filter) ([]domain.Order
 		                          ORDER BY p.id DESC LIMIT 1), '') AS method
 		          FROM orders o JOIN technicians t ON t.id = o.technician_id
 		         WHERE o.received_on BETWEEN $1 AND $2
-		           AND ($3::bigint = 0 OR o.technician_id = $3)) x
+		           AND ($3::bigint = 0 OR o.technician_id = $3)
+		           AND ($5::date IS NULL OR o.deliver_on = $5::date)
+		           AND ($6::bigint = 0 OR t.courier_id = $6)
+		           AND (NOT $7::boolean OR t.courier_id IS NULL)) x
 		 WHERE NOT $4::boolean OR x.paid < x.total
-		 ORDER BY x.received_on DESC, x.id DESC`, f.From, f.To, f.TechnicianID, f.UnpaidOnly)
+		 ORDER BY x.received_on DESC, x.id DESC`,
+		f.From, f.To, f.TechnicianID, f.UnpaidOnly, deliverOn, f.CourierID, f.NoCourier)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +100,7 @@ func (s *Store) ListOrders(ctx context.Context, f domain.Filter) ([]domain.Order
 	for rows.Next() {
 		var o domain.Order
 		if err := rows.Scan(&o.ID, &o.TechnicianID, &o.TechnicianName, &o.TechnicianBilling, &o.ReceivedOn,
-			&o.Status, &o.Note, &o.CreatedAt, &o.PaidAmount, &o.PaidMethod); err != nil {
+			&o.DeliverOn, &o.Status, &o.Note, &o.CreatedAt, &o.PaidAmount, &o.PaidMethod); err != nil {
 			return nil, err
 		}
 		index[o.ID] = len(orders)

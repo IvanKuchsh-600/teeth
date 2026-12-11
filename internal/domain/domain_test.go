@@ -112,6 +112,55 @@ func TestOverdueAndPending(t *testing.T) {
 	}
 }
 
+func TestNextWorkday(t *testing.T) {
+	d := func(day int) time.Time { return time.Date(2026, 12, day, 0, 0, 0, 0, time.UTC) }
+	// 10.12.2026 — четверг.
+	cases := map[int]int{
+		10: 11, // чт → пт
+		11: 14, // пт → пн
+		12: 14, // сб → пн
+		13: 14, // вс → пн
+		14: 15, // пн → вт
+	}
+	for in, want := range cases {
+		if got := NextWorkday(d(in)); !got.Equal(d(want)) {
+			t.Errorf("NextWorkday(%d) = %v, want %d", in, got, want)
+		}
+	}
+	if got := RouteDay(d(12)); !got.Equal(d(14)) {
+		t.Errorf("RouteDay(сб) = %v, want пн 14", got)
+	}
+	if got := PrevWorkday(d(14)); !got.Equal(d(11)) {
+		t.Errorf("PrevWorkday(пн) = %v, want пт 11", got)
+	}
+}
+
+func TestRouteStopCollect(t *testing.T) {
+	cases := []struct {
+		name   string
+		mark   *StopMark
+		amount Money
+		method PaymentMethod
+		left   Money
+	}{
+		{"без отметки — всё наличными", nil, 10000, MethodCash, 0},
+		{"kaspi", &StopMark{Kind: MarkKaspi}, 10000, MethodKaspi, 0},
+		{"не отдал", &StopMark{Kind: MarkNotPaid}, 0, "", 10000},
+		{"часть", &StopMark{Kind: MarkPartial, Amount: 4000, Method: MethodCash}, 4000, MethodCash, 6000},
+		{"часть больше долга", &StopMark{Kind: MarkPartial, Amount: 15000, Method: MethodKaspi}, 10000, MethodKaspi, 0},
+	}
+	for _, c := range cases {
+		s := RouteStop{Due: 10000, Mark: c.mark}
+		amount, method := s.Collect()
+		if amount != c.amount || method != c.method || s.Left() != c.left {
+			t.Errorf("%s: collect %d %q left %d, want %d %q %d", c.name, amount, method, s.Left(), c.amount, c.method, c.left)
+		}
+	}
+	if a, _ := (RouteStop{Due: 0}).Collect(); a != 0 {
+		t.Error("без долга ничего не забираем")
+	}
+}
+
 func TestMonthRange(t *testing.T) {
 	from, to := MonthRange(time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC))
 	if from.Day() != 1 || to.Day() != 28 || to.Month() != time.February {

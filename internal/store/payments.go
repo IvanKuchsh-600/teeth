@@ -19,7 +19,7 @@ func (s *Store) CreatePayment(ctx context.Context, p domain.NewPayment) (int64, 
 		SELECT id, $2, $3, $4, $5 FROM technicians WHERE id = $1
 		RETURNING id`, p.TechnicianID, p.Amount, p.Method, p.PaidOn, p.Note).Scan(&id)
 	if isNoRows(err) {
-		return 0, domain.Invalid("техник не найден")
+		return 0, domain.Invalid("кабинет не найден")
 	}
 	return id, err
 }

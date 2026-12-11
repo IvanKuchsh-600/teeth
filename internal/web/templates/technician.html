@@ -2,7 +2,11 @@
 <div class="page-head">
   <div>
     <h1>{{.Tech.Name}}</h1>
-    <div class="muted">Расчёт: <strong>{{.Tech.Billing.Label | lower}}</strong>{{if .Tech.Phone}} · {{.Tech.Phone}}{{end}}</div>
+    <div class="muted">
+      Расчёт: <strong>{{.Tech.Billing.Label | lower}}</strong>
+      · курьер: {{if .Tech.CourierName}}<strong>{{.Tech.CourierName}}</strong>{{else}}<strong class="warn">не назначен</strong>{{end}}
+      {{if .Tech.Phone}} · {{.Tech.Phone}}{{end}}
+    </div>
     {{if .Tech.Note}}<div class="muted small">{{.Tech.Note}}</div>{{end}}
   </div>
   <a class="btn primary" href="/orders/new?technician_id={{.Tech.ID}}">+ Принять работу</a>
@@ -64,10 +68,16 @@
 {{end}}
 
 <details class="card narrow">
-  <summary>Изменить данные техника</summary>
+  <summary>Изменить данные кабинета</summary>
   <form method="post" action="/technicians/{{.Tech.ID}}/edit" class="form">
-    <label>Имя <input name="name" value="{{.Tech.Name}}" required maxlength="100"></label>
+    <label>Название <input name="name" value="{{.Tech.Name}}" required maxlength="100"></label>
     <label>Телефон <input name="phone" value="{{.Tech.Phone}}" maxlength="50" inputmode="tel"></label>
+    <label>Курьер
+      <select name="courier_id">
+        <option value="">— не назначен —</option>
+        {{range .Couriers}}<option value="{{.ID}}" {{if eq .ID $.Tech.CourierID}}selected{{end}}>{{.Name}}{{if not .Active}} (не работает){{end}}</option>{{end}}
+      </select>
+    </label>
     <div>
       <div class="hint-line">Как рассчитывается</div>
       <div class="choice">

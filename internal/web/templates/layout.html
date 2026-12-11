@@ -13,7 +13,9 @@
     <nav>
       <a href="/" {{if eq .Nav "dashboard"}}class="active"{{end}}>Сводка</a>
       <a href="/orders/new" {{if eq .Nav "order"}}class="active"{{end}}>Принять работу</a>
-      <a href="/technicians" {{if eq .Nav "technicians"}}class="active"{{end}}>Техники</a>
+      <a href="/routes" {{if eq .Nav "routes"}}class="active"{{end}}>Развоз</a>
+      <a href="/technicians" {{if eq .Nav "technicians"}}class="active"{{end}}>Кабинеты</a>
+      <a href="/couriers" {{if eq .Nav "couriers"}}class="active"{{end}}>Курьеры</a>
       <a href="/settings" {{if eq .Nav "settings"}}class="active"{{end}}>Цены</a>
     </nav>
   </div>
@@ -43,7 +45,7 @@
     <tr>
       <th class="check-col"><input type="checkbox" data-select-all title="Выбрать все"></th>
       <th>Дата</th>
-      {{if .ShowTech}}<th>Техник</th>{{end}}
+      {{if .ShowTech}}<th>Кабинет</th>{{end}}
       <th>Работы</th>
       <th class="num">Сумма</th>
       <th>Оплата</th>
@@ -54,7 +56,7 @@
   {{range .Orders}}
     <tr class="{{if .Paid}}row-paid{{else}}row-unpaid{{end}}">
       <td class="check-col"><input type="checkbox" name="ids" value="{{.ID}}" form="bulk-orders" data-paid="{{.Paid}}"></td>
-      <td class="nowrap">{{date .ReceivedOn}}</td>
+      <td class="nowrap">{{date .ReceivedOn}}<div class="muted small" title="День развоза">развоз {{short .DeliverOn}}</div></td>
       {{if $.ShowTech}}<td><a href="/technicians/{{.TechnicianID}}">{{.TechnicianName}}</a></td>{{end}}
       <td>
         {{range $i, $it := .Items}}{{if $i}}<br>{{end}}{{$it.ServiceName}} × {{$it.Quantity}} <span class="muted small">по {{money $it.UnitPrice}}</span>{{end}}
@@ -66,7 +68,8 @@
           <input type="hidden" name="ids" value="{{.ID}}">
           <input type="hidden" name="return" value="{{$.Return}}">
           <select name="action" onchange="this.form.submit()" class="pay-select {{if .Paid}}pay-paid{{else}}pay-unpaid{{end}}">
-            <option value="unpaid" {{if not .Paid}}selected{{end}}>Не оплачено</option>
+            {{if .PartiallyPaid}}<option value="unpaid" selected>Частично: {{money .PaidAmount}} из {{money .Total}}</option>{{end}}
+            <option value="unpaid" {{if and (not .Paid) (not .PartiallyPaid)}}selected{{end}}>Не оплачено</option>
             <option value="cash" {{if and .Paid (eq .PaidMethod "cash")}}selected{{end}}>Оплачено · наличные</option>
             <option value="kaspi" {{if and .Paid (eq .PaidMethod "kaspi")}}selected{{end}}>Оплачено · Kaspi</option>
           </select>
@@ -136,7 +139,7 @@
   <thead>
     <tr>
       <th>Дата</th>
-      {{if .ShowTech}}<th>Техник</th>{{end}}
+      {{if .ShowTech}}<th>Кабинет</th>{{end}}
       <th class="num">Сумма</th>
       <th>Способ</th>
       <th>Комментарий</th>

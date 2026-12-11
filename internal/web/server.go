@@ -44,6 +44,15 @@ type Repository interface {
 	DeletePayment(ctx context.Context, id int64) error
 
 	Summary(ctx context.Context, f domain.Filter) (domain.Summary, error)
+
+	ListCouriers(ctx context.Context) ([]domain.CourierSummary, error)
+	CreateCourier(ctx context.Context, c domain.Courier) (int64, error)
+	UpdateCourier(ctx context.Context, c domain.Courier) error
+
+	Route(ctx context.Context, courierID int64, date time.Time) (domain.Route, error)
+	SetStopMark(ctx context.Context, date time.Time, technicianID int64, mark *domain.StopMark) error
+	CloseRoute(ctx context.Context, courierID int64, date time.Time) (domain.Money, error)
+	MoveDeliveries(ctx context.Context, from, to time.Time) (int64, error)
 }
 
 // Server — HTTP-обработчики CRM.
@@ -93,6 +102,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /technicians/{id}", s.technician)
 	mux.HandleFunc("POST /technicians/{id}/edit", s.updateTechnician)
 	mux.HandleFunc("POST /payments/{id}/delete", s.deletePayment)
+
+	mux.HandleFunc("GET /routes", s.routes)
+	mux.HandleFunc("POST /routes/mark", s.setStopMark)
+	mux.HandleFunc("POST /routes/close", s.closeRoute)
+	mux.HandleFunc("POST /routes/move", s.moveDeliveries)
+
+	mux.HandleFunc("GET /couriers", s.couriers)
+	mux.HandleFunc("POST /couriers", s.createCourier)
+	mux.HandleFunc("POST /couriers/{id}", s.updateCourier)
 
 	mux.HandleFunc("GET /settings", s.settings)
 	mux.HandleFunc("POST /settings/services/{id}", s.updateService)

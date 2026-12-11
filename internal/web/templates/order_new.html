@@ -5,25 +5,31 @@
 
 <form method="post" action="/orders" class="card form narrow" id="order-form">
   <div class="row-2">
-    <label>Техник
+    <label>Кабинет
       <select name="technician_id" id="technician">
         <option value="">— выберите —</option>
-        {{range .Technicians}}<option value="{{.ID}}" data-billing="{{.Billing}}" {{if eq .ID $.Form.TechnicianID}}selected{{end}}>{{.Name}}</option>{{end}}
+        {{range .Technicians}}<option value="{{.ID}}" data-billing="{{.Billing}}" data-courier="{{.CourierName}}" {{if eq .ID $.Form.TechnicianID}}selected{{end}}>{{.Name}}</option>{{end}}
       </select>
     </label>
-    <label>…или новый техник
-      <input name="new_technician" id="new-technician" value="{{.Form.NewTechnician}}" placeholder="Имя нового техника" autocomplete="off">
+    <label>…или новый кабинет
+      <input name="new_technician" id="new-technician" value="{{.Form.NewTechnician}}" placeholder="Название нового кабинета" autocomplete="off">
     </label>
   </div>
   <div class="hint-line" id="billing-hint"></div>
 
   <div id="new-tech-billing" hidden>
-    <div class="hint-line">Как рассчитывается новый техник:</div>
+    <div class="hint-line">Как рассчитывается новый кабинет:</div>
     <div class="choice">
       {{range .Billings}}
       <label><input type="radio" name="new_technician_billing" value="{{.}}" {{if eq . $.Form.NewTechnicianBilling}}checked{{end}}> {{.Label}}</label>
       {{end}}
     </div>
+    <label>Курьер
+      <select name="new_technician_courier">
+        <option value="">— не назначен —</option>
+        {{range .Couriers}}{{if .Active}}<option value="{{.ID}}" {{if eq .ID $.Form.NewTechnicianCourier}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}
+      </select>
+    </label>
   </div>
 
   <label>Дата приёма
@@ -83,7 +89,7 @@
   inputs.forEach(function (i) { i.addEventListener('input', updateTotal); });
   updateTotal();
 
-  // Техник: из списка или новый; подсказка о типе расчёта.
+  // Кабинет: из списка или новый; подсказка о типе расчёта и курьере.
   var sel = document.getElementById('technician');
   var fresh = document.getElementById('new-technician');
   var hint = document.getElementById('billing-hint');
@@ -92,15 +98,23 @@
     newBilling.hidden = !fresh.value.trim();
     var opt = sel.options[sel.selectedIndex];
     var billing = opt && opt.dataset.billing;
+    var courier = opt && opt.dataset.courier;
+    var text = '';
+    hint.className = 'hint-line';
     if (billing === 'monthly') {
-      hint.className = 'hint-line';
-      hint.textContent = 'Этот техник рассчитывается в конце месяца.';
+      text = 'Рассчитывается в конце месяца.';
     } else if (billing === 'immediate') {
-      hint.className = 'hint-line warn';
-      hint.textContent = 'Этот техник рассчитывается сразу: если не оплатит сегодня, завтра попадёт в должники.';
-    } else {
-      hint.textContent = '';
+      text = 'Рассчитывается сразу: деньги отдаёт курьеру при доставке.';
     }
+    if (billing) {
+      if (courier) {
+        text += ' Развозит: ' + courier + '.';
+      } else {
+        text += ' Курьер не назначен — назначьте на странице кабинета.';
+        hint.className = 'hint-line warn';
+      }
+    }
+    hint.textContent = text;
   }
   sel.addEventListener('change', function () { if (sel.value) fresh.value = ''; updateTech(); });
   fresh.addEventListener('input', function () { if (fresh.value) sel.value = ''; updateTech(); });
