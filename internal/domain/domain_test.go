@@ -143,7 +143,7 @@ func TestRouteStopCollect(t *testing.T) {
 		method PaymentMethod
 		left   Money
 	}{
-		{"без отметки — всё наличными", nil, 10000, MethodCash, 0},
+		{"наличные", &StopMark{Kind: MarkCash}, 10000, MethodCash, 0},
 		{"kaspi", &StopMark{Kind: MarkKaspi}, 10000, MethodKaspi, 0},
 		{"не отдал", &StopMark{Kind: MarkNotPaid}, 0, "", 10000},
 		{"часть", &StopMark{Kind: MarkPartial, Amount: 4000, Method: MethodCash}, 4000, MethodCash, 6000},
@@ -158,6 +158,33 @@ func TestRouteStopCollect(t *testing.T) {
 	}
 	if a, _ := (RouteStop{Due: 0}).Collect(); a != 0 {
 		t.Error("без долга ничего не забираем")
+	}
+	// Без отметки: везли работу — всё наличными; только долг — не отдал.
+	if a, m := (RouteStop{Due: 5000, HasDelivery: true}).Collect(); a != 5000 || m != MethodCash {
+		t.Errorf("с работой без отметки: %d %q", a, m)
+	}
+	if a, _ := (RouteStop{Due: 5000}).Collect(); a != 0 {
+		t.Errorf("только долг без отметки: %d, want 0", a)
+	}
+}
+
+func TestUserValidation(t *testing.T) {
+	if err := ValidateLogin("ivan.k-1"); err != nil {
+		t.Errorf("ivan.k-1: %v", err)
+	}
+	for _, bad := range []string{"ab", "Иван", "ivan k", "a/b"} {
+		if ValidateLogin(bad) == nil {
+			t.Errorf("логин %q должен быть неверным", bad)
+		}
+	}
+	if ValidatePassword("12345") == nil || ValidatePassword("123456") != nil {
+		t.Error("минимальная длина пароля 6")
+	}
+	if (User{Login: "kur1", Role: RoleCourier}).Validate() == nil {
+		t.Error("курьеру нужен courier_id")
+	}
+	if (User{Login: "boss", Role: RoleOwner}).Validate() != nil {
+		t.Error("владелец без курьера допустим")
 	}
 }
 

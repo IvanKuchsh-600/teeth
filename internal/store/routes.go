@@ -114,11 +114,10 @@ func (s *Store) loadRoute(ctx context.Context, q querier, courierID int64, date 
 	for rows.Next() {
 		var st domain.RouteStop
 		var credit domain.Money
-		var hasDelivery bool
 		var mark, method *string
 		var amount *int64
 		if err := rows.Scan(&st.ID, &st.Name, &st.Phone, &st.Note, &st.Billing, &st.CreatedAt,
-			&st.Due, &st.OldDebt, &credit, &st.Collected, &hasDelivery, &mark, &amount, &method); err != nil {
+			&st.Due, &st.OldDebt, &credit, &st.Collected, &st.HasDelivery, &mark, &amount, &method); err != nil {
 			return r, index, err
 		}
 		st.CourierID, st.CourierName = courierID, r.Courier.Name
@@ -138,7 +137,7 @@ func (s *Store) loadRoute(ctx context.Context, q querier, courierID int64, date 
 			}
 		}
 		// В маршрут попадают кабинеты, куда везти работу или где забрать деньги.
-		if !hasDelivery && st.Due <= 0 && st.Collected <= 0 {
+		if !st.HasDelivery && st.Due <= 0 && st.Collected <= 0 {
 			continue
 		}
 		index[st.ID] = len(r.Stops)
@@ -147,7 +146,7 @@ func (s *Store) loadRoute(ctx context.Context, q querier, courierID int64, date 
 	return r, index, rows.Err()
 }
 
-// SetStopMark ставит отметку курьера по кабинету на день (nil — убрать: отдаёт всё наличными).
+// SetStopMark ставит отметку курьера по кабинету на день (nil — убрать, действует отметка по умолчанию).
 func (s *Store) SetStopMark(ctx context.Context, date time.Time, technicianID int64, mark *domain.StopMark) error {
 	var closed bool
 	if err := s.pool.QueryRow(ctx, `
@@ -182,7 +181,8 @@ func (s *Store) SetStopMark(ctx context.Context, date time.Time, technicianID in
 }
 
 // CloseRoute закрывает маршрут: по каждому кабинету записывает полученные деньги
-// (без отметки — всё наличными) и разносит их по работам, начиная с самых старых.
+// (без отметки: везли работу — всё наличными, только долг — не отдал)
+// и разносит их по работам, начиная с самых старых.
 // Возвращает сумму, полученную по маршруту.
 func (s *Store) CloseRoute(ctx context.Context, courierID int64, date time.Time) (domain.Money, error) {
 	tx, err := s.pool.Begin(ctx)
@@ -213,7 +213,7 @@ func (s *Store) CloseRoute(ctx context.Context, courierID int64, date time.Time)
 		if amount <= 0 {
 			continue
 		}
-		if err := allocatePayment(ctx, tx, st.ID, date, amount, method, "Через курьера: "+route.Courier.Name); err != nil {
+		if err := allocatePayment(ctx, tx, st.ID, courierID, date, amount, method, "Через курьера: "+route.Courier.Name); err != nil {
 			return 0, err
 		}
 		total += amount
@@ -227,7 +227,7 @@ func (s *Store) CloseRoute(ctx context.Context, courierID int64, date time.Time)
 
 // allocatePayment записывает оплату кабинета, разнося её по неоплаченным работам от старых к новым.
 // Последняя работа может оказаться оплаченной частично; лишнее становится авансом.
-func allocatePayment(ctx context.Context, tx pgx.Tx, technicianID int64, date time.Time,
+func allocatePayment(ctx context.Context, tx pgx.Tx, technicianID, courierID int64, date time.Time,
 	amount domain.Money, method domain.PaymentMethod, note string) error {
 	type need struct {
 		orderID int64
@@ -258,18 +258,18 @@ func allocatePayment(ctx context.Context, tx pgx.Tx, technicianID int64, date ti
 		}
 		pay := min(n.amount, left)
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO payments (technician_id, order_id, amount, method, paid_on, note, route_date)
-			VALUES ($1, $2, $3, $4, $5, $6, $5)`,
-			technicianID, n.orderID, pay, method, date, note); err != nil {
+			INSERT INTO payments (technician_id, order_id, amount, method, paid_on, note, route_date, courier_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $5, $7)`,
+			technicianID, n.orderID, pay, method, date, note, courierID); err != nil {
 			return err
 		}
 		left -= pay
 	}
 	if left > 0 {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO payments (technician_id, amount, method, paid_on, note, route_date)
-			VALUES ($1, $2, $3, $4, $5, $4)`,
-			technicianID, left, method, date, note+" (аванс)"); err != nil {
+			INSERT INTO payments (technician_id, amount, method, paid_on, note, route_date, courier_id)
+			VALUES ($1, $2, $3, $4, $5, $4, $6)`,
+			technicianID, left, method, date, note+" (аванс)", courierID); err != nil {
 			return err
 		}
 	}

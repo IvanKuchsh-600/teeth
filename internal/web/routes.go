@@ -84,7 +84,7 @@ func (s *Server) routes(w http.ResponseWriter, r *http.Request) {
 			page.Unassigned = append(page.Unassigned, o)
 		}
 	}
-	s.render(w, http.StatusOK, "routes.html", page)
+	s.render(w, r, http.StatusOK, "routes.html", page)
 }
 
 func (s *Server) setStopMark(w http.ResponseWriter, r *http.Request) {
@@ -99,11 +99,24 @@ func (s *Server) setStopMark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Курьер отмечает только свои кабинеты.
+	if me := currentUser(r); me.IsCourier() {
+		t, err := s.repo.GetTechnician(r.Context(), techID, s.today())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if me.CourierID == 0 || t.CourierID != me.CourierID {
+			s.forbidden(w, r)
+			return
+		}
+	}
+
 	var mark *domain.StopMark
 	switch kind := r.PostFormValue("kind"); kind {
-	case "cash":
-		mark = nil // по умолчанию: отдаёт всё наличными
-	case string(domain.MarkKaspi), string(domain.MarkNotPaid):
+	case "reset":
+		mark = nil // убрать отметку: действует отметка по умолчанию
+	case string(domain.MarkCash), string(domain.MarkKaspi), string(domain.MarkNotPaid):
 		mark = &domain.StopMark{Kind: domain.StopMarkKind(kind)}
 	case string(domain.MarkPartial):
 		amount, err := parseMoney(r.PostFormValue("amount"))
@@ -124,7 +137,16 @@ func (s *Server) setStopMark(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/routes?date=%s#stop-%d", date.Format(domain.DateLayout), techID), http.StatusSeeOther)
+	back := safeReturn(r.PostFormValue("return"), s.routesURL(r, date))
+	http.Redirect(w, r, fmt.Sprintf("%s#stop-%d", back, techID), http.StatusSeeOther)
+}
+
+// routesURL — страница маршрутов на день: у курьера своя, у владельца общая.
+func (s *Server) routesURL(r *http.Request, date time.Time) string {
+	if currentUser(r).IsCourier() {
+		return "/my?date=" + date.Format(domain.DateLayout)
+	}
+	return "/routes?date=" + date.Format(domain.DateLayout)
 }
 
 func (s *Server) closeRoute(w http.ResponseWriter, r *http.Request) {
@@ -142,11 +164,16 @@ func (s *Server) closeRoute(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, domain.Invalid("не указан курьер"))
 		return
 	}
+	if me := currentUser(r); me.IsCourier() && (me.CourierID == 0 || me.CourierID != courierID) {
+		s.forbidden(w, r)
+		return
+	}
 	if _, err := s.repo.CloseRoute(r.Context(), courierID, date); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/routes?date=%s#courier-%d", date.Format(domain.DateLayout), courierID), http.StatusSeeOther)
+	back := safeReturn(r.PostFormValue("return"), s.routesURL(r, date))
+	http.Redirect(w, r, fmt.Sprintf("%s#courier-%d", back, courierID), http.StatusSeeOther)
 }
 
 func (s *Server) moveDeliveries(w http.ResponseWriter, r *http.Request) {
@@ -177,6 +204,8 @@ type couriersPage struct {
 	Technicians []domain.TechnicianBalance // для распределения: сначала без курьера
 	Unassigned  int
 	Assigned    string // сообщение после сохранения
+	Handovers   []domain.Handover
+	Today       time.Time
 }
 
 func (s *Server) couriers(w http.ResponseWriter, r *http.Request) {
@@ -190,7 +219,13 @@ func (s *Server) couriers(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	page := couriersPage{base: base{"Курьеры", "couriers"}, Couriers: list, Assigned: r.URL.Query().Get("assigned")}
+	handovers, err := s.repo.ListHandovers(r.Context(), 0, 20)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	page := couriersPage{base: base{"Курьеры", "couriers"}, Couriers: list, Assigned: r.URL.Query().Get("assigned"),
+		Handovers: handovers, Today: s.today()}
 	// Сначала кабинеты без курьера, остальные по алфавиту (как пришли из базы).
 	for _, t := range techs {
 		if t.CourierID == 0 {
@@ -203,7 +238,7 @@ func (s *Server) couriers(w http.ResponseWriter, r *http.Request) {
 			page.Technicians = append(page.Technicians, t)
 		}
 	}
-	s.render(w, http.StatusOK, "couriers.html", page)
+	s.render(w, r, http.StatusOK, "couriers.html", page)
 }
 
 // assignCouriers сохраняет распределение кабинетов: поля courier_<id кабинета> = id курьера.
@@ -264,4 +299,97 @@ func (s *Server) updateCourier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/couriers", http.StatusSeeOther)
+}
+
+// createHandover — курьер сдал наличные владельцу.
+func (s *Server) createHandover(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	amount, err := parseMoney(r.PostFormValue("amount"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	day := s.today()
+	if v := r.PostFormValue("date"); v != "" {
+		if day, err = domain.ParseDate(v); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	h := domain.Handover{CourierID: id, Amount: amount, HandedOn: day, Note: strings.TrimSpace(r.PostFormValue("note"))}
+	if _, err := s.repo.CreateHandover(r.Context(), h); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/couriers#cash", http.StatusSeeOther)
+}
+
+func (s *Server) deleteHandover(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.repo.DeleteHandover(r.Context(), id); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/couriers#cash", http.StatusSeeOther)
+}
+
+// ---------- Кабинет курьера ----------
+
+type myPage struct {
+	base
+	Date       time.Time
+	Prev, Next time.Time
+	IsToday    bool
+	IsWeekend  bool
+	HasCourier bool
+	Route      domain.Route
+	CanClose   bool
+	Return     string
+	Cash       domain.Money
+	Handovers  []domain.Handover
+}
+
+// myRoute — маршрут вошедшего курьера на день.
+func (s *Server) myRoute(w http.ResponseWriter, r *http.Request) {
+	me := currentUser(r)
+	date, err := s.routeDate(r, "date")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	page := myPage{
+		base:       base{"Мой маршрут", "my"},
+		Date:       date,
+		Prev:       domain.PrevWorkday(date),
+		Next:       domain.NextWorkday(date),
+		IsToday:    date.Equal(s.today()),
+		IsWeekend:  domain.IsWeekend(date),
+		HasCourier: me.CourierID != 0,
+		CanClose:   !date.After(s.today()),
+		Return:     "/my?date=" + date.Format(domain.DateLayout),
+	}
+	if page.HasCourier {
+		if page.Route, err = s.repo.Route(r.Context(), me.CourierID, date); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		page.Route.ClosedAt = page.Route.ClosedAt.In(s.loc)
+		if page.Cash, err = s.repo.CourierCash(r.Context(), me.CourierID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if page.Handovers, err = s.repo.ListHandovers(r.Context(), me.CourierID, 5); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	s.render(w, r, http.StatusOK, "my.html", page)
 }

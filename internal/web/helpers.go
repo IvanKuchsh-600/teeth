@@ -35,6 +35,19 @@ var templateFuncs = template.FuncMap{
 	"negative": func(m domain.Money) bool { return m < 0 },
 	"neg":      func(m domain.Money) domain.Money { return -m },
 	"lower":    strings.ToLower,
+	// me — текущий пользователь; подменяется в render для каждого запроса.
+	"me": func() *domain.User { return nil },
+	// routeCard — данные для общей карточки маршрута.
+	"routeCard": func(r domain.Route, canClose bool, ret string) routeView {
+		return routeView{Route: r, CanClose: canClose, Return: ret}
+	},
+}
+
+// routeView — карточка маршрута курьера (на «Развозе» и в кабинете курьера).
+type routeView struct {
+	Route    domain.Route
+	CanClose bool   // день наступил — маршрут можно завершить
+	Return   string // куда вернуться после отметки
 }
 
 // pathID читает числовой {id} из пути.

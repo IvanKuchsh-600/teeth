@@ -530,16 +530,44 @@ func (c Courier) Validate() error {
 	return nil
 }
 
-// CourierSummary — курьер и число его кабинетов.
+// CourierSummary — курьер, число его кабинетов и наличные у него на руках.
 type CourierSummary struct {
 	Courier
-	Cabinets int
+	Cabinets   int
+	CashOnHand Money // получено наличными по маршрутам минус сданное владельцу
 }
 
-// StopMarkKind — отметка курьера по кабинету. Без отметки кабинет отдаёт всё наличными.
+// Handover — курьер сдал наличные владельцу.
+type Handover struct {
+	ID          int64
+	CourierID   int64
+	CourierName string
+	Amount      Money
+	HandedOn    time.Time
+	Note        string
+}
+
+// Validate проверяет сдачу денег.
+func (h Handover) Validate() error {
+	switch {
+	case h.CourierID <= 0:
+		return Invalid("не указан курьер")
+	case h.Amount <= 0:
+		return Invalid("сумма должна быть больше нуля")
+	case h.Amount > 100_000_000:
+		return Invalid("слишком большая сумма")
+	case h.HandedOn.IsZero():
+		return Invalid("не указана дата")
+	}
+	return nil
+}
+
+// StopMarkKind — отметка курьера по кабинету.
+// Без отметки: если везли работу — отдал всё наличными, если только забрать долг — не отдал.
 type StopMarkKind string
 
 const (
+	MarkCash    StopMarkKind = "cash"     // отдал всё наличными
 	MarkKaspi   StopMarkKind = "kaspi"    // отдал всё через Kaspi
 	MarkPartial StopMarkKind = "partial"  // отдал часть
 	MarkNotPaid StopMarkKind = "not_paid" // не отдал
@@ -555,7 +583,7 @@ type StopMark struct {
 // Validate проверяет отметку.
 func (m StopMark) Validate() error {
 	switch m.Kind {
-	case MarkKaspi, MarkNotPaid:
+	case MarkCash, MarkKaspi, MarkNotPaid:
 		return nil
 	case MarkPartial:
 		if m.Amount <= 0 {
@@ -579,7 +607,10 @@ type RouteStop struct {
 	Due        Money   // сколько осталось забрать (с учётом старого долга)
 	OldDebt    Money   // из них долг с прошлых дней
 	Collected  Money   // сколько уже получено по этому маршруту (после закрытия)
-	Mark       *StopMark
+	// HasDelivery — в этот день кабинету везут работу. Без отметки такой кабинет
+	// считается отдавшим всё наличными; кабинет «только забрать долг» — не отдавшим.
+	HasDelivery bool
+	Mark        *StopMark
 }
 
 // Collect — сколько и как будет получено при закрытии маршрута.
@@ -587,13 +618,12 @@ func (s RouteStop) Collect() (Money, PaymentMethod) {
 	if s.Due <= 0 {
 		return 0, ""
 	}
-	if s.Mark == nil {
+	switch s.MarkKind() {
+	case string(MarkCash):
 		return s.Due, MethodCash
-	}
-	switch s.Mark.Kind {
-	case MarkKaspi:
+	case string(MarkKaspi):
 		return s.Due, MethodKaspi
-	case MarkPartial:
+	case string(MarkPartial):
 		return min(s.Mark.Amount, s.Due), s.Mark.Method
 	}
 	return 0, ""
@@ -605,13 +635,20 @@ func (s RouteStop) CollectAmount() Money { a, _ := s.Collect(); return a }
 // Left — сколько останется долга после закрытия маршрута.
 func (s RouteStop) Left() Money { return s.Due - s.CollectAmount() }
 
-// MarkKind — отметка как строка для шаблона ("" — без отметки, отдаёт наличными).
+// MarkKind — действующая отметка как строка: явная или по умолчанию
+// ("cash", если везли работу, иначе "not_paid").
 func (s RouteStop) MarkKind() string {
-	if s.Mark == nil {
-		return ""
+	switch {
+	case s.Mark != nil:
+		return string(s.Mark.Kind)
+	case s.HasDelivery:
+		return string(MarkCash)
 	}
-	return string(s.Mark.Kind)
+	return string(MarkNotPaid)
 }
+
+// Marked — курьер поставил отметку сам (а не действует отметка по умолчанию).
+func (s RouteStop) Marked() bool { return s.Mark != nil }
 
 // Route — маршрут курьера на день.
 type Route struct {
@@ -656,4 +693,86 @@ func (r Route) TotalLeft() Money {
 		sum += s.Left()
 	}
 	return sum
+}
+
+// ---------- Пользователи ----------
+
+// Role — роль пользователя.
+type Role string
+
+const (
+	RoleOwner   Role = "owner"   // владелец: видит и меняет всё
+	RoleCourier Role = "courier" // курьер: только свой маршрут
+)
+
+// Valid сообщает, известна ли роль.
+func (r Role) Valid() bool { return r == RoleOwner || r == RoleCourier }
+
+// Label — название роли для интерфейса.
+func (r Role) Label() string {
+	if r == RoleCourier {
+		return "Курьер"
+	}
+	return "Владелец"
+}
+
+// User — пользователь CRM.
+type User struct {
+	ID          int64
+	Login       string
+	Role        Role
+	CourierID   int64  // для курьера: какой он курьер
+	CourierName string // только для чтения
+	Active      bool
+	CreatedAt   time.Time
+}
+
+// IsOwner — пользователь владелец.
+func (u *User) IsOwner() bool { return u != nil && u.Role == RoleOwner }
+
+// IsCourier — пользователь курьер.
+func (u *User) IsCourier() bool { return u != nil && u.Role == RoleCourier }
+
+// NormalizeLogin приводит логин к нижнему регистру без пробелов по краям.
+func NormalizeLogin(login string) string { return strings.ToLower(strings.TrimSpace(login)) }
+
+// ValidateLogin проверяет логин: 3–32 символа, латиница, цифры, точка, дефис, подчёркивание.
+func ValidateLogin(login string) error {
+	if n := len(login); n < 3 || n > 32 {
+		return Invalid("логин должен быть от 3 до 32 символов")
+	}
+	for _, r := range login {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_') {
+			return Invalid("в логине можно использовать только латинские буквы, цифры, точку, дефис и подчёркивание")
+		}
+	}
+	return nil
+}
+
+// MinPasswordLen — минимальная длина пароля.
+const MinPasswordLen = 6
+
+// ValidatePassword проверяет новый пароль.
+func ValidatePassword(password string) error {
+	switch n := utf8.RuneCountInString(password); {
+	case n < MinPasswordLen:
+		return Invalid("пароль должен быть не короче %d символов", MinPasswordLen)
+	case len(password) > 72: // ограничение bcrypt
+		return Invalid("пароль слишком длинный (максимум 72 символа)")
+	}
+	return nil
+}
+
+// Validate проверяет нового пользователя (без пароля).
+func (u User) Validate() error {
+	if err := ValidateLogin(u.Login); err != nil {
+		return err
+	}
+	if !u.Role.Valid() {
+		return Invalid("выберите роль")
+	}
+	if u.Role == RoleCourier && u.CourierID <= 0 {
+		return Invalid("для курьера выберите, какой это курьер")
+	}
+	return nil
 }

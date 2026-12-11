@@ -28,6 +28,51 @@
   {{end}}
 </section>
 
+<section class="card narrow" id="cash">
+  <h2>Наличные у курьеров</h2>
+  <p class="muted small">Получено курьером наличными по закрытым маршрутам минус то, что он уже сдал вам.</p>
+  <table>
+    <tbody>
+    {{range .Couriers}}
+      <tr>
+        <td><strong>{{.Name}}</strong></td>
+        <td class="num nowrap">{{if positive .CashOnHand}}<strong>{{money .CashOnHand}}</strong>{{else}}{{money .CashOnHand}}{{end}}</td>
+        <td>
+          <form method="post" action="/couriers/{{.ID}}/handover" class="inline-form"
+                onsubmit="return confirm('Записать, что {{.Name}} сдал деньги?')">
+            <input name="amount" inputmode="numeric" required class="price-input" placeholder="сумма"
+                   value="{{if positive .CashOnHand}}{{.CashOnHand.Int}}{{end}}">
+            <input type="date" name="date" value="{{iso $.Today}}">
+            <button class="btn small primary">Курьер сдал деньги</button>
+          </form>
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{if .Handovers}}
+  <details>
+    <summary class="small">Последние сдачи ({{len .Handovers}})</summary>
+    <table>
+      <tbody>
+      {{range .Handovers}}
+        <tr>
+          <td class="nowrap">{{date .HandedOn}}</td>
+          <td>{{.CourierName}}</td>
+          <td class="num">{{money .Amount}}</td>
+          <td>
+            <form method="post" action="/handovers/{{.ID}}/delete" onsubmit="return confirm('Удалить запись о сдаче денег?')">
+              <button class="btn small ghost">Удалить</button>
+            </form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </details>
+  {{end}}
+</section>
+
 <section class="card narrow" id="assign">
   <h2>Распределение кабинетов</h2>
   {{if .Assigned}}<div class="alert ok">{{.Assigned}}</div>{{end}}

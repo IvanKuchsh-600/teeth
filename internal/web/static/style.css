@@ -147,7 +147,7 @@ legend { color: var(--muted); font-size: 14px; padding: 0 4px; }
 /* Развоз */
 .stops { display: flex; flex-direction: column; gap: 10px; }
 .stop { border: 1px solid var(--border); border-left: 4px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
-.stop-mark- { border-left-color: var(--ok); }
+.stop-mark-cash { border-left-color: var(--ok); }
 .stop-mark-kaspi { border-left-color: #c81e1e; }
 .stop-mark-partial, .stop-mark-not_paid, .stop-debt { border-left-color: #f59e0b; background: #fffbeb; }
 .stop-done { border-left-color: var(--ok); }
@@ -172,3 +172,14 @@ details.partial[open] summary { margin-bottom: 6px; }
   h1 { font-size: 20px; }
   .stat .value { font-size: 20px; }
 }
+
+/* ---------- Вход и пользователи ---------- */
+.userbox { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.userbox a { color: #cbd5e1; padding: 6px 10px; border-radius: 6px; }
+.userbox a.active, .userbox a:hover { color: #fff; background: #1f2937; text-decoration: none; }
+.userbox form { margin: 0; }
+.userbox .btn.ghost { color: #cbd5e1; border-color: #374151; background: transparent; }
+.auth-card { max-width: 380px; margin: 48px auto; }
+.auth-card .form label { display: block; }
+.cash-box { font-size: 22px; font-weight: 700; }
+.row-off td { opacity: .55; }

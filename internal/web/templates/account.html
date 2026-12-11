@@ -1,0 +1,22 @@
+{{define "content"}}
+{{$me := me}}
+<section class="card auth-card">
+  <h1>Мой аккаунт</h1>
+  <p>Логин: <strong>{{$me.Login}}</strong> · {{$me.Role.Label}}{{if $me.CourierName}} ({{$me.CourierName}}){{end}}</p>
+  {{if .Saved}}<div class="alert ok">Пароль изменён. На других устройствах нужно войти заново.</div>{{end}}
+  {{if .Error}}<div class="alert error">{{.Error}}</div>{{end}}
+  <h2>Сменить пароль</h2>
+  <form method="post" action="/account/password" class="form">
+    <label>Текущий пароль
+      <input type="password" name="old" required autocomplete="current-password">
+    </label>
+    <label>Новый пароль (не короче 6 символов)
+      <input type="password" name="password" required minlength="6" autocomplete="new-password">
+    </label>
+    <label>Новый пароль ещё раз
+      <input type="password" name="password2" required minlength="6" autocomplete="new-password">
+    </label>
+    <button class="btn primary">Сменить пароль</button>
+  </form>
+</section>
+{{end}}

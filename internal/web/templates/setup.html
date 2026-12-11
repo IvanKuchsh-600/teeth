@@ -1,0 +1,20 @@
+{{define "content"}}
+<section class="card auth-card">
+  <h1>Первый запуск</h1>
+  <p class="muted">Создайте аккаунт владельца. Потом на странице «Пользователи» вы заведёте логины курьерам.</p>
+  {{if .Error}}<div class="alert error">{{.Error}}</div>{{end}}
+  <form method="post" action="/setup" class="form">
+    <label>Логин (латиница, цифры)
+      <input name="login" value="{{.Login}}" required autofocus minlength="3" maxlength="32"
+             autocomplete="username" autocapitalize="none" spellcheck="false">
+    </label>
+    <label>Пароль (не короче 6 символов)
+      <input type="password" name="password" required minlength="6" autocomplete="new-password">
+    </label>
+    <label>Пароль ещё раз
+      <input type="password" name="password2" required minlength="6" autocomplete="new-password">
+    </label>
+    <button class="btn primary">Создать и войти</button>
+  </form>
+</section>
+{{end}}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -13,6 +14,8 @@ type Config struct {
 	HTTPAddr    string
 	DatabaseURL string
 	Location    *time.Location
+	// AutoCloseHour — в котором часу незакрытые маршруты дня закрываются сами (0–23).
+	AutoCloseHour int
 }
 
 // Load читает настройки из окружения.
@@ -30,6 +33,11 @@ func Load() (Config, error) {
 		return cfg, fmt.Errorf("неизвестный часовой пояс %q: %w", tz, err)
 	}
 	cfg.Location = loc
+	hour, err := strconv.Atoi(getenv("AUTO_CLOSE_HOUR", "17"))
+	if err != nil || hour < 0 || hour > 23 {
+		return cfg, fmt.Errorf("AUTO_CLOSE_HOUR должен быть числом от 0 до 23")
+	}
+	cfg.AutoCloseHour = hour
 	return cfg, nil
 }
 

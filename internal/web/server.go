@@ -11,8 +11,10 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
+	"projectzybi/internal/auth"
 	"projectzybi/internal/domain"
 )
 
@@ -54,19 +56,39 @@ type Repository interface {
 	SetStopMark(ctx context.Context, date time.Time, technicianID int64, mark *domain.StopMark) error
 	CloseRoute(ctx context.Context, courierID int64, date time.Time) (domain.Money, error)
 	MoveDeliveries(ctx context.Context, from, to time.Time) (int64, error)
+
+	CourierCash(ctx context.Context, courierID int64) (domain.Money, error)
+	CreateHandover(ctx context.Context, h domain.Handover) (int64, error)
+	ListHandovers(ctx context.Context, courierID int64, limit int) ([]domain.Handover, error)
+	DeleteHandover(ctx context.Context, id int64) error
+
+	CountUsers(ctx context.Context) (int, error)
+	CreateUser(ctx context.Context, u domain.User, passwordHash string) (int64, error)
+	CreateFirstOwner(ctx context.Context, login, passwordHash string) (int64, error)
+	UserByLogin(ctx context.Context, login string) (domain.User, string, error)
+	UserPasswordHash(ctx context.Context, id int64) (string, error)
+	ListUsers(ctx context.Context) ([]domain.User, error)
+	SetPassword(ctx context.Context, id int64, passwordHash string) error
+	SetUserActive(ctx context.Context, id int64, active bool) error
+	CreateSession(ctx context.Context, tokenHash string, userID int64, expires time.Time) error
+	UserBySession(ctx context.Context, tokenHash string) (domain.User, error)
+	DeleteSession(ctx context.Context, tokenHash string) error
 }
 
 // Server — HTTP-обработчики CRM.
 type Server struct {
-	repo  Repository
-	loc   *time.Location
-	log   *slog.Logger
-	pages map[string]*template.Template
+	repo     Repository
+	loc      *time.Location
+	log      *slog.Logger
+	pages    map[string]*template.Template // не исполняются: для каждого запроса делается копия
+	limiter  *auth.Limiter
+	hasUsers atomic.Bool // хотя бы один пользователь заведён (иначе — первая настройка)
 }
 
 // NewServer подготавливает шаблоны страниц.
 func NewServer(repo Repository, loc *time.Location, log *slog.Logger) (*Server, error) {
-	s := &Server{repo: repo, loc: loc, log: log, pages: map[string]*template.Template{}}
+	s := &Server{repo: repo, loc: loc, log: log, pages: map[string]*template.Template{},
+		limiter: auth.NewLimiter(5, 15*time.Minute)}
 	pages, err := fs.Glob(templatesFS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -91,6 +113,19 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /static/", http.FileServerFS(staticFS))
 	mux.HandleFunc("GET /healthz", s.healthz)
 
+	mux.HandleFunc("GET /setup", s.setupPage)
+	mux.HandleFunc("POST /setup", s.setup)
+	mux.HandleFunc("GET /login", s.loginPage)
+	mux.HandleFunc("POST /login", s.login)
+	mux.HandleFunc("POST /logout", s.logout)
+	mux.HandleFunc("GET /account", s.account)
+	mux.HandleFunc("POST /account/password", s.changePassword)
+	mux.HandleFunc("GET /users", s.users)
+	mux.HandleFunc("POST /users", s.createUser)
+	mux.HandleFunc("POST /users/{id}/password", s.resetPassword)
+	mux.HandleFunc("POST /users/{id}/active", s.setUserActive)
+	mux.HandleFunc("GET /my", s.myRoute)
+
 	mux.HandleFunc("GET /{$}", s.dashboard)
 
 	mux.HandleFunc("GET /orders/new", s.newOrder)
@@ -113,11 +148,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /couriers", s.createCourier)
 	mux.HandleFunc("POST /couriers/assign", s.assignCouriers)
 	mux.HandleFunc("POST /couriers/{id}", s.updateCourier)
+	mux.HandleFunc("POST /couriers/{id}/handover", s.createHandover)
+	mux.HandleFunc("POST /handovers/{id}/delete", s.deleteHandover)
 
 	mux.HandleFunc("GET /settings", s.settings)
 	mux.HandleFunc("POST /settings/services/{id}", s.updateService)
 
-	return s.recoverPanics(s.logRequests(mux))
+	return s.recoverPanics(s.logRequests(s.authenticate(mux)))
 }
 
 // base — общие поля всех страниц.
@@ -126,13 +163,23 @@ type base struct {
 	Nav   string
 }
 
-func (s *Server) render(w http.ResponseWriter, status int, page string, data any) {
-	t, ok := s.pages[page]
+// render рисует страницу. Шаблоны получают текущего пользователя через функцию me.
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, page string, data any) {
+	master, ok := s.pages[page]
 	if !ok {
 		s.log.Error("шаблон не найден", "page", page)
 		http.Error(w, "Внутренняя ошибка", http.StatusInternalServerError)
 		return
 	}
+	t, err := master.Clone()
+	if err != nil {
+		s.log.Error("ошибка шаблона", "page", page, "err", err)
+		http.Error(w, "Внутренняя ошибка", http.StatusInternalServerError)
+		return
+	}
+	me := currentUser(r)
+	t.Funcs(template.FuncMap{"me": func() *domain.User { return me }})
+	w.Header().Set("Cache-Control", "no-store")
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, "layout", data); err != nil {
 		s.log.Error("ошибка шаблона", "page", page, "err", err)
@@ -154,12 +201,12 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var ve *domain.ValidationError
 	switch {
 	case errors.As(err, &ve):
-		s.render(w, http.StatusBadRequest, "error.html", errorPage{base{"Ошибка", ""}, ve.Msg})
+		s.render(w, r, http.StatusBadRequest, "error.html", errorPage{base{"Ошибка", ""}, ve.Msg})
 	case errors.Is(err, domain.ErrNotFound):
-		s.render(w, http.StatusNotFound, "error.html", errorPage{base{"Не найдено", ""}, "Запись не найдена."})
+		s.render(w, r, http.StatusNotFound, "error.html", errorPage{base{"Не найдено", ""}, "Запись не найдена."})
 	default:
 		s.log.Error("ошибка запроса", "method", r.Method, "path", r.URL.Path, "err", err)
-		s.render(w, http.StatusInternalServerError, "error.html",
+		s.render(w, r, http.StatusInternalServerError, "error.html",
 			errorPage{base{"Ошибка", ""}, "Что-то пошло не так. Попробуйте ещё раз."})
 	}
 }

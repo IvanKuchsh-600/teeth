@@ -93,7 +93,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(page.Debtors, func(i, j int) bool { return page.Debtors[i].Overdue() > page.Debtors[j].Overdue() })
 
-	s.render(w, http.StatusOK, "dashboard.html", page)
+	s.render(w, r, http.StatusOK, "dashboard.html", page)
 }
 
 // ---------- Приём работы ----------
@@ -159,7 +159,7 @@ func (s *Server) renderOrderForm(w http.ResponseWriter, r *http.Request, status 
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, status, "order_new.html", orderPage{
+	s.render(w, r, status, "order_new.html", orderPage{
 		Couriers:    couriers,
 		base:        base{"Приём работы", "order"},
 		Error:       errMsg,
@@ -323,7 +323,7 @@ func (s *Server) technicians(w http.ResponseWriter, r *http.Request) {
 		page.TotalOverdue += t.Overdue()
 		page.TotalPending += t.Pending()
 	}
-	s.render(w, http.StatusOK, "technicians.html", page)
+	s.render(w, r, http.StatusOK, "technicians.html", page)
 }
 
 // technicianFromForm читает поля кабинета из формы.
@@ -415,7 +415,7 @@ func (s *Server) technician(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, http.StatusOK, "technician.html", technicianPage{
+	s.render(w, r, http.StatusOK, "technician.html", technicianPage{
 		Couriers:   couriers,
 		base:       base{tech.Name, "technicians"},
 		Tech:       tech,
@@ -476,7 +476,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, http.StatusOK, "settings.html", settingsPage{
+	s.render(w, r, http.StatusOK, "settings.html", settingsPage{
 		base:     base{"Цены", "settings"},
 		Services: services,
 		Saved:    r.URL.Query().Get("saved") == "1",

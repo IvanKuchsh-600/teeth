@@ -1,0 +1,75 @@
+{{define "content"}}
+{{$me := me}}
+<div class="page-head"><h1>Пользователи</h1></div>
+{{if .Message}}<div class="alert ok">{{.Message}}</div>{{end}}
+{{if .Error}}<div class="alert error">{{.Error}}</div>{{end}}
+
+<section class="card">
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Логин</th><th>Роль</th><th>Статус</th><th>Новый пароль</th><th></th></tr></thead>
+    <tbody>
+    {{range .Users}}
+      <tr class="{{if not .Active}}row-off{{end}}">
+        <td><strong>{{.Login}}</strong>{{if eq .ID $me.ID}} <span class="muted small">(это вы)</span>{{end}}</td>
+        <td>{{.Role.Label}}{{if .CourierName}} · {{.CourierName}}{{end}}</td>
+        <td>{{if .Active}}работает{{else}}отключён{{end}}</td>
+        <td>
+          <form method="post" action="/users/{{.ID}}/password" class="inline-form"
+                onsubmit="return confirm('Сменить пароль пользователю {{.Login}}? Он выйдет на всех устройствах.')">
+            <input type="text" name="password" required minlength="6" placeholder="новый пароль" autocomplete="off">
+            <button class="btn small">Сменить</button>
+          </form>
+        </td>
+        <td>
+          {{if ne .ID $me.ID}}
+          <form method="post" action="/users/{{.ID}}/active">
+            {{if .Active}}
+              <input type="hidden" name="active" value="0">
+              <button class="btn small ghost" onclick="return confirm('Отключить {{.Login}}? Он сразу потеряет доступ.')">Отключить</button>
+            {{else}}
+              <input type="hidden" name="active" value="1">
+              <button class="btn small">Включить</button>
+            {{end}}
+          </form>
+          {{end}}
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="card narrow">
+  <h2>Новый пользователь</h2>
+  <form method="post" action="/users" class="form">
+    <label>Логин (латиница, цифры, точка, дефис)
+      <input name="login" value="{{.Form.Login}}" required minlength="3" maxlength="32" autocapitalize="none" spellcheck="false">
+    </label>
+    <label>Пароль (не короче 6 символов)
+      <input type="text" name="password" required minlength="6" autocomplete="off">
+    </label>
+    <label>Роль
+      <select name="role" id="user-role">
+        {{range .Roles}}<option value="{{.}}" {{if eq . $.Form.Role}}selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+    </label>
+    <label id="user-courier">Какой это курьер
+      <select name="courier_id">
+        <option value="">— выберите —</option>
+        {{range .Couriers}}<option value="{{.ID}}" {{if eq .ID $.Form.CourierID}}selected{{end}}>{{.Name}}{{if not .Active}} (не работает){{end}}</option>{{end}}
+      </select>
+    </label>
+    <button class="btn primary">Создать</button>
+  </form>
+  <p class="muted small">Курьер видит только свой маршрут: свои кабинеты, сколько забрать (вместе со старыми долгами) и может сам завершить маршрут.</p>
+</section>
+<script>
+(function () {
+  var role = document.getElementById('user-role'), box = document.getElementById('user-courier');
+  function sync() { box.style.display = role.value === 'courier' ? '' : 'none'; }
+  role.addEventListener('change', sync); sync();
+})();
+</script>
+{{end}}

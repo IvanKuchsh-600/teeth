@@ -6,11 +6,14 @@ import (
 	"projectzybi/internal/domain"
 )
 
-// ListCouriers возвращает курьеров с числом их кабинетов: сначала активные.
+// ListCouriers возвращает курьеров с числом их кабинетов и наличными на руках: сначала активные.
 func (s *Store) ListCouriers(ctx context.Context) ([]domain.CourierSummary, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT c.id, c.name, c.active,
-		       (SELECT COUNT(*) FROM technicians t WHERE t.courier_id = c.id)::int
+		       (SELECT COUNT(*) FROM technicians t WHERE t.courier_id = c.id)::int,
+		       (COALESCE((SELECT SUM(p.amount) FROM payments p
+		                   WHERE p.courier_id = c.id AND p.method = 'cash' AND p.route_date IS NOT NULL), 0)
+		      - COALESCE((SELECT SUM(h.amount) FROM cash_handovers h WHERE h.courier_id = c.id), 0))::bigint
 		  FROM couriers c
 		 ORDER BY NOT c.active, c.id`)
 	if err != nil {
@@ -20,7 +23,7 @@ func (s *Store) ListCouriers(ctx context.Context) ([]domain.CourierSummary, erro
 	var list []domain.CourierSummary
 	for rows.Next() {
 		var c domain.CourierSummary
-		if err := rows.Scan(&c.ID, &c.Name, &c.Active, &c.Cabinets); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Active, &c.Cabinets, &c.CashOnHand); err != nil {
 			return nil, err
 		}
 		list = append(list, c)

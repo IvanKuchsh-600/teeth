@@ -1,0 +1,33 @@
+{{define "content"}}
+<div class="page-head">
+  <h1>Мой маршрут · {{weekday .Date}}, {{date .Date}}</h1>
+  <form class="date-nav" method="get" action="/my">
+    <a class="btn ghost" href="/my?date={{iso .Prev}}" title="Предыдущий рабочий день">←</a>
+    <input type="date" name="date" value="{{iso .Date}}" onchange="this.form.submit()">
+    <a class="btn ghost" href="/my?date={{iso .Next}}" title="Следующий рабочий день">→</a>
+    <a class="btn ghost" href="/my">Ближайший</a>
+  </form>
+</div>
+
+{{if not .HasCourier}}
+<section class="card"><p class="muted">Ваш аккаунт не привязан к курьеру. Попросите владельца это исправить.</p></section>
+{{else}}
+  {{if .IsWeekend}}<div class="alert">Это выходной день: обычно развоза нет.</div>{{end}}
+  <section class="card narrow">
+    <div class="card-head">
+      <h2>Наличные на руках</h2>
+      <span class="cash-box">{{money .Cash}}</span>
+    </div>
+    <p class="muted small">Получено наличными по закрытым маршрутам минус то, что вы уже сдали владельцу.</p>
+    {{if .Handovers}}
+      <p class="small">Последние сдачи:
+      {{range $i, $h := .Handovers}}{{if $i}}; {{end}}{{date $h.HandedOn}} — {{money $h.Amount}}{{end}}</p>
+    {{end}}
+  </section>
+
+  {{template "route_card" (routeCard .Route .CanClose .Return)}}
+  {{if and (not .Route.Closed) .Route.Stops .CanClose}}
+    <p class="hint-line">Если забыть завершить маршрут, он закроется сам в 17:00.</p>
+  {{end}}
+{{end}}
+{{end}}
