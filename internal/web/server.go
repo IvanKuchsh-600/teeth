@@ -48,6 +48,7 @@ type Repository interface {
 	ListCouriers(ctx context.Context) ([]domain.CourierSummary, error)
 	CreateCourier(ctx context.Context, c domain.Courier) (int64, error)
 	UpdateCourier(ctx context.Context, c domain.Courier) error
+	AssignCouriers(ctx context.Context, assign map[int64]int64) (int, error)
 
 	Route(ctx context.Context, courierID int64, date time.Time) (domain.Route, error)
 	SetStopMark(ctx context.Context, date time.Time, technicianID int64, mark *domain.StopMark) error
@@ -110,6 +111,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /couriers", s.couriers)
 	mux.HandleFunc("POST /couriers", s.createCourier)
+	mux.HandleFunc("POST /couriers/assign", s.assignCouriers)
 	mux.HandleFunc("POST /couriers/{id}", s.updateCourier)
 
 	mux.HandleFunc("GET /settings", s.settings)

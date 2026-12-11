@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"projectzybi/internal/domain"
@@ -172,7 +173,10 @@ func (s *Server) moveDeliveries(w http.ResponseWriter, r *http.Request) {
 
 type couriersPage struct {
 	base
-	Couriers []domain.CourierSummary
+	Couriers    []domain.CourierSummary
+	Technicians []domain.TechnicianBalance // для распределения: сначала без курьера
+	Unassigned  int
+	Assigned    string // сообщение после сохранения
 }
 
 func (s *Server) couriers(w http.ResponseWriter, r *http.Request) {
@@ -181,7 +185,59 @@ func (s *Server) couriers(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, http.StatusOK, "couriers.html", couriersPage{base{"Курьеры", "couriers"}, list})
+	techs, err := s.repo.ListTechnicians(r.Context(), s.today())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	page := couriersPage{base: base{"Курьеры", "couriers"}, Couriers: list, Assigned: r.URL.Query().Get("assigned")}
+	// Сначала кабинеты без курьера, остальные по алфавиту (как пришли из базы).
+	for _, t := range techs {
+		if t.CourierID == 0 {
+			page.Technicians = append(page.Technicians, t)
+			page.Unassigned++
+		}
+	}
+	for _, t := range techs {
+		if t.CourierID != 0 {
+			page.Technicians = append(page.Technicians, t)
+		}
+	}
+	s.render(w, http.StatusOK, "couriers.html", page)
+}
+
+// assignCouriers сохраняет распределение кабинетов: поля courier_<id кабинета> = id курьера.
+func (s *Server) assignCouriers(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		s.fail(w, r, domain.Invalid("неверные данные формы"))
+		return
+	}
+	assign := map[int64]int64{}
+	for key, values := range r.PostForm {
+		raw, ok := strings.CutPrefix(key, "courier_")
+		if !ok || len(values) == 0 {
+			continue
+		}
+		techID, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			continue
+		}
+		courierID := int64(0)
+		if values[0] != "" {
+			if courierID, err = strconv.ParseInt(values[0], 10, 64); err != nil {
+				s.fail(w, r, domain.Invalid("неверный курьер"))
+				return
+			}
+		}
+		assign[techID] = courierID
+	}
+	n, err := s.repo.AssignCouriers(r.Context(), assign)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	msg := fmt.Sprintf("Сохранено. Изменено кабинетов: %d", n)
+	http.Redirect(w, r, "/couriers?assigned="+url.QueryEscape(msg)+"#assign", http.StatusSeeOther)
 }
 
 func (s *Server) createCourier(w http.ResponseWriter, r *http.Request) {

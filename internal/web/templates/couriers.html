@@ -28,6 +28,54 @@
   {{end}}
 </section>
 
+<section class="card narrow" id="assign">
+  <h2>Распределение кабинетов</h2>
+  {{if .Assigned}}<div class="alert ok">{{.Assigned}}</div>{{end}}
+  {{if .Technicians}}
+    <p class="muted small">
+      Назначьте курьера один раз — дальше все работы этого кабинета сами попадают в его маршрут.
+      {{if .Unassigned}}<strong class="warn">Без курьера: {{.Unassigned}}.</strong>{{end}}
+    </p>
+    <form method="post" action="/couriers/assign" class="form">
+      <input type="search" id="cabinet-filter" placeholder="Поиск кабинета…" autocomplete="off">
+      <table id="assign-table">
+        <tbody>
+        {{range .Technicians}}
+          {{$cur := .CourierID}}
+          <tr data-name="{{lower .Name}}">
+            <td>
+              <a href="/technicians/{{.ID}}">{{.Name}}</a>
+              {{if eq .Billing "monthly"}}<span class="muted small">· в конце месяца</span>{{end}}
+            </td>
+            <td class="num">
+              <select name="courier_{{.ID}}" class="{{if eq $cur 0}}pay-unpaid{{end}}">
+                <option value="">— не назначен —</option>
+                {{range $.Couriers}}
+                  {{if or .Active (eq .ID $cur)}}<option value="{{.ID}}" {{if eq .ID $cur}}selected{{end}}>{{.Name}}</option>{{end}}
+                {{end}}
+              </select>
+            </td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+      <div class="actions"><button class="btn primary">Сохранить распределение</button></div>
+    </form>
+    <script>
+    (function () {
+      var input = document.getElementById('cabinet-filter');
+      var rows = document.querySelectorAll('#assign-table tr');
+      input.addEventListener('input', function () {
+        var q = input.value.trim().toLowerCase();
+        rows.forEach(function (row) { row.hidden = q && row.dataset.name.indexOf(q) === -1; });
+      });
+    })();
+    </script>
+  {{else}}
+    <p class="muted">Кабинетов пока нет.</p>
+  {{end}}
+</section>
+
 <section class="card narrow">
   <h2>Добавить курьера</h2>
   <form method="post" action="/couriers" class="inline-form">

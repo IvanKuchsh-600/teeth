@@ -39,6 +39,34 @@ func (s *Store) CreateCourier(ctx context.Context, c domain.Courier) (int64, err
 	return id, err
 }
 
+// AssignCouriers назначает курьеров кабинетам: кабинет → курьер (0 — без курьера).
+// Меняются только кабинеты, у которых курьер действительно другой.
+func (s *Store) AssignCouriers(ctx context.Context, assign map[int64]int64) (int, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
+	changed := 0
+	for techID, courierID := range assign {
+		if techID <= 0 || courierID < 0 {
+			return 0, domain.Invalid("неверные данные формы")
+		}
+		tag, err := tx.Exec(ctx,
+			`UPDATE technicians SET courier_id = $2 WHERE id = $1 AND courier_id IS DISTINCT FROM $2::bigint`,
+			techID, nullID(courierID))
+		if isForeignKeyViolation(err) {
+			return 0, domain.Invalid("курьер не найден")
+		}
+		if err != nil {
+			return 0, err
+		}
+		changed += int(tag.RowsAffected())
+	}
+	return changed, tx.Commit(ctx)
+}
+
 // UpdateCourier меняет имя и активность курьера.
 func (s *Store) UpdateCourier(ctx context.Context, c domain.Courier) error {
 	c.Normalize()
