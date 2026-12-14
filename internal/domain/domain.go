@@ -581,8 +581,7 @@ type RouteStop struct {
 	Due        Money   // сколько осталось забрать (с учётом старого долга)
 	OldDebt    Money   // из них долг с прошлых дней
 	Collected  Money   // сколько уже получено по этому маршруту (после закрытия)
-	// HasDelivery — в этот день кабинету везут работу. Без отметки такой кабинет
-	// считается отдавшим всё наличными; кабинет «только забрать долг» — не отдавшим.
+	// HasDelivery — в этот день кабинету везут работу (иначе только старый долг).
 	HasDelivery bool
 	Mark        *StopMark
 }
@@ -609,16 +608,13 @@ func (s RouteStop) CollectAmount() Money { a, _ := s.Collect(); return a }
 // Left — сколько останется долга после закрытия маршрута.
 func (s RouteStop) Left() Money { return s.Due - s.CollectAmount() }
 
-// MarkKind — действующая отметка как строка: явная или по умолчанию
-// ("cash", если везли работу, иначе "not_paid").
+// MarkKind — действующая отметка как строка: явная или по умолчанию —
+// "cash" (все, кто должен, по умолчанию отдают всё наличными, включая старые долги).
 func (s RouteStop) MarkKind() string {
-	switch {
-	case s.Mark != nil:
+	if s.Mark != nil {
 		return string(s.Mark.Kind)
-	case s.HasDelivery:
-		return string(MarkCash)
 	}
-	return string(MarkNotPaid)
+	return string(MarkCash)
 }
 
 // Marked — курьер поставил отметку сам (а не действует отметка по умолчанию).

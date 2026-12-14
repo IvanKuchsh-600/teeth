@@ -250,22 +250,12 @@
           <input type="hidden" name="date" value="{{iso $route.Date}}">
           <input type="hidden" name="technician_id" value="{{.ID}}">
           <input type="hidden" name="return" value="{{$.Return}}">
-          {{if .HasDelivery}}
-            {{if eq .MarkKind "not_paid"}}
-              <span class="stop-status warn">✗ Не оплатил — останется в должниках</span>
-              <button class="btn small" name="kind" value="reset">Отменить</button>
-            {{else}}
-              <span class="stop-status ok">✓ {{if eq .MarkKind "kaspi"}}Оплатил через Kaspi{{else if eq .MarkKind "partial"}}Отдал {{money .CollectAmount}}, <span class="warn">долг {{money .Left}}</span>{{else}}Оплатит{{end}}</span>
-              <button class="btn small danger" name="kind" value="not_paid">Не оплатил</button>
-            {{end}}
+          {{if eq .MarkKind "not_paid"}}
+            <span class="stop-status warn">✗ Не оплатил — останется в должниках</span>
+            <button class="btn small" name="kind" value="reset">Отменить</button>
           {{else}}
-            {{if eq .MarkKind "not_paid"}}
-              <span class="stop-status muted">Долг остаётся, если не заедете</span>
-              <button class="btn small" name="kind" value="cash">Отдал долг</button>
-            {{else}}
-              <span class="stop-status ok">✓ {{if eq .MarkKind "kaspi"}}Отдал через Kaspi{{else if eq .MarkKind "partial"}}Отдал {{money .CollectAmount}}, <span class="warn">долг {{money .Left}}</span>{{else}}Отдал долг{{end}}</span>
-              <button class="btn small" name="kind" value="reset">Отменить</button>
-            {{end}}
+            <span class="stop-status ok">✓ {{if eq .MarkKind "kaspi"}}Оплатил через Kaspi{{else if eq .MarkKind "partial"}}Отдал {{money .CollectAmount}}, <span class="warn">долг {{money .Left}}</span>{{else}}Оплатит{{end}}</span>
+            <button class="btn small danger" name="kind" value="not_paid">Не оплатил</button>
           {{end}}
         </form>
         <details class="partial" {{if eq .MarkKind "partial"}}open{{end}}>

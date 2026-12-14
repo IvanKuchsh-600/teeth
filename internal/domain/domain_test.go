@@ -159,12 +159,12 @@ func TestRouteStopCollect(t *testing.T) {
 	if a, _ := (RouteStop{Due: 0}).Collect(); a != 0 {
 		t.Error("без долга ничего не забираем")
 	}
-	// Без отметки: везли работу — всё наличными; только долг — не отдал.
+	// Без отметки всё наличными — и с работой, и когда только старый долг.
 	if a, m := (RouteStop{Due: 5000, HasDelivery: true}).Collect(); a != 5000 || m != MethodCash {
 		t.Errorf("с работой без отметки: %d %q", a, m)
 	}
-	if a, _ := (RouteStop{Due: 5000}).Collect(); a != 0 {
-		t.Errorf("только долг без отметки: %d, want 0", a)
+	if a, m := (RouteStop{Due: 5000}).Collect(); a != 5000 || m != MethodCash {
+		t.Errorf("только долг без отметки: %d %q", a, m)
 	}
 }
 
