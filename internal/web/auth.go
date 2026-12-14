@@ -31,7 +31,9 @@ func currentUser(r *http.Request) *domain.User {
 var courierAllowed = map[string]bool{
 	"GET /my":                true,
 	"POST /routes/mark":      true,
+	"POST /routes/debt":      true,
 	"POST /routes/close":     true,
+	"POST /routes/reopen":    true,
 	"POST /logout":           true,
 	"GET /account":           true,
 	"POST /account/password": true,

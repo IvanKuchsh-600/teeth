@@ -99,17 +99,8 @@ func (s *Server) setStopMark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Курьер отмечает только свои кабинеты.
-	if me := currentUser(r); me.IsCourier() {
-		t, err := s.repo.GetTechnician(r.Context(), techID, s.today())
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		if me.CourierID == 0 || t.CourierID != me.CourierID {
-			s.forbidden(w, r)
-			return
-		}
+	if !s.canMarkCabinet(w, r, techID) {
+		return
 	}
 
 	var mark *domain.StopMark
@@ -139,6 +130,95 @@ func (s *Server) setStopMark(w http.ResponseWriter, r *http.Request) {
 	}
 	back := safeReturn(r.PostFormValue("return"), s.routesURL(r, date))
 	http.Redirect(w, r, fmt.Sprintf("%s#stop-%d", back, techID), http.StatusSeeOther)
+}
+
+// canMarkCabinet — курьер отмечает только свои кабинеты (владелец — любые).
+// При отказе сам показывает ошибку.
+func (s *Server) canMarkCabinet(w http.ResponseWriter, r *http.Request, techID int64) bool {
+	me := currentUser(r)
+	if !me.IsCourier() {
+		return true
+	}
+	t, err := s.repo.GetTechnician(r.Context(), techID, s.today())
+	if err != nil {
+		s.fail(w, r, err)
+		return false
+	}
+	if me.CourierID == 0 || t.CourierID != me.CourierID {
+		s.forbidden(w, r)
+		return false
+	}
+	return true
+}
+
+// setDebtMark отмечает старый долг (или все долги кабинета) оплаченным курьеру либо снимает отметку.
+func (s *Server) setDebtMark(w http.ResponseWriter, r *http.Request) {
+	date, err := domain.ParseDate(r.PostFormValue("date"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	techID, err := strconv.ParseInt(r.PostFormValue("technician_id"), 10, 64)
+	if err != nil || techID <= 0 {
+		s.fail(w, r, domain.Invalid("не указан кабинет"))
+		return
+	}
+	orderID := int64(0) // 0 — все долги кабинета
+	if v := r.PostFormValue("order_id"); v != "" {
+		if orderID, err = strconv.ParseInt(v, 10, 64); err != nil || orderID <= 0 {
+			s.fail(w, r, domain.Invalid("неверный долг"))
+			return
+		}
+	}
+	var method domain.PaymentMethod
+	switch v := r.PostFormValue("paid"); v {
+	case "cash", "kaspi":
+		method = domain.PaymentMethod(v)
+	case "no":
+		method = ""
+	default:
+		s.fail(w, r, domain.Invalid("неизвестная отметка"))
+		return
+	}
+	if !s.canMarkCabinet(w, r, techID) {
+		return
+	}
+	if err := s.repo.SetDebtMarks(r.Context(), date, techID, orderID, method); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	back := safeReturn(r.PostFormValue("return"), s.routesURL(r, date))
+	http.Redirect(w, r, fmt.Sprintf("%s#stop-%d", back, techID), http.StatusSeeOther)
+}
+
+// reopenRoute отменяет завершение маршрута. Курьер — только свой и только в тот же день.
+func (s *Server) reopenRoute(w http.ResponseWriter, r *http.Request) {
+	date, err := domain.ParseDate(r.PostFormValue("date"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	courierID, err := strconv.ParseInt(r.PostFormValue("courier_id"), 10, 64)
+	if err != nil || courierID <= 0 {
+		s.fail(w, r, domain.Invalid("не указан курьер"))
+		return
+	}
+	if me := currentUser(r); me.IsCourier() {
+		if me.CourierID == 0 || me.CourierID != courierID {
+			s.forbidden(w, r)
+			return
+		}
+		if !date.Equal(s.today()) {
+			s.fail(w, r, domain.Invalid("отменить завершение можно только в день маршрута — попросите владельца"))
+			return
+		}
+	}
+	if err := s.repo.ReopenRoute(r.Context(), courierID, date); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	back := safeReturn(r.PostFormValue("return"), s.routesURL(r, date))
+	http.Redirect(w, r, fmt.Sprintf("%s#courier-%d", back, courierID), http.StatusSeeOther)
 }
 
 // routesURL — страница маршрутов на день: у курьера своя, у владельца общая.

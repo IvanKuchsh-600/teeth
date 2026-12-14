@@ -192,3 +192,15 @@ details.partial[open] summary { margin-bottom: 6px; }
 .btn.danger:hover { background: #fef2f2; }
 .partial summary { cursor: pointer; margin-top: 6px; }
 .partial .inline-form { margin-top: 6px; }
+
+/* Маршрут: сегодняшняя работа и старые долги по отдельности */
+.stop-part { margin-top: 10px; padding-top: 8px; border-top: 1px dashed #e5e7eb; }
+.part-title { margin-bottom: 6px; }
+.debt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #f3f4f6; }
+.debt-row:last-of-type { border-bottom: 0; }
+.debt-info { flex: 1 1 220px; }
+.debt-sum { font-weight: 600; white-space: nowrap; min-width: 80px; text-align: right; }
+.debt-paid .debt-info, .debt-paid .debt-sum { opacity: .6; text-decoration: line-through; }
+.debt-all { margin-top: 8px; }
+.route-closed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.route-closed form { margin: 0; }

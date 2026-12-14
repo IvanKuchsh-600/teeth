@@ -54,7 +54,9 @@ type Repository interface {
 
 	Route(ctx context.Context, courierID int64, date time.Time) (domain.Route, error)
 	SetStopMark(ctx context.Context, date time.Time, technicianID int64, mark *domain.StopMark) error
+	SetDebtMarks(ctx context.Context, date time.Time, technicianID, orderID int64, method domain.PaymentMethod) error
 	CloseRoute(ctx context.Context, courierID int64, date time.Time) (domain.Money, error)
+	ReopenRoute(ctx context.Context, courierID int64, date time.Time) error
 	MoveDeliveries(ctx context.Context, from, to time.Time) (int64, error)
 
 	CountUsers(ctx context.Context) (int, error)
@@ -136,7 +138,9 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /routes", s.routes)
 	mux.HandleFunc("POST /routes/mark", s.setStopMark)
+	mux.HandleFunc("POST /routes/debt", s.setDebtMark)
 	mux.HandleFunc("POST /routes/close", s.closeRoute)
+	mux.HandleFunc("POST /routes/reopen", s.reopenRoute)
 	mux.HandleFunc("POST /routes/move", s.moveDeliveries)
 
 	mux.HandleFunc("GET /couriers", s.couriers)

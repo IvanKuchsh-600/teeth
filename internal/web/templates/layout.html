@@ -193,6 +193,7 @@
 {{end}}
 
 {{define "route_card"}}
+{{$view := .}}
 {{with .Route}}
 {{$route := .}}
 <section class="card" id="courier-{{.Courier.ID}}">
@@ -201,21 +202,36 @@
     {{if .Closed}}
       <span class="muted">получено {{money .Collected}}{{if positive .TotalDue}} · <span class="warn">в должниках {{money .TotalDue}}</span>{{end}}</span>
     {{else}}
-      <span class="muted">кабинетов: {{len .Stops}} · собрать {{money .TotalDue}}</span>
+      <span class="muted">кабинетов: {{len .Stops}} · всего долга {{money .TotalDue}}</span>
     {{end}}
   </div>
 
   {{if .Closed}}
-    <div class="alert ok">Маршрут завершён в {{clock .ClosedAt}}. Получено {{money .Collected}}.</div>
+    <div class="alert ok route-closed">
+      <span>Маршрут завершён в {{clock .ClosedAt}}. Получено {{money .Collected}}.</span>
+      {{with me}}{{if or .IsOwner $view.IsToday}}
+      <form method="post" action="/routes/reopen"
+            onsubmit="return confirm('Отменить завершение маршрута? Записанные по нему оплаты будут удалены, отметки останутся.')">
+        <input type="hidden" name="courier_id" value="{{$route.Courier.ID}}">
+        <input type="hidden" name="date" value="{{iso $route.Date}}">
+        <input type="hidden" name="return" value="{{$view.Return}}">
+        <button class="btn small">Отменить завершение</button>
+      </form>
+      {{end}}{{end}}
+    </div>
   {{else if .Stops}}
-    <p class="hint-line">Все, кто должен, по умолчанию считаются отдавшими деньги. Отметьте только тех, кто <strong>не оплатил</strong> — они останутся в должниках.</p>
+    <p class="hint-line">
+      За <strong>сегодняшнюю работу</strong> все по умолчанию отдают деньги — отметьте только тех, кто <strong>не оплатил</strong>.
+      <strong>Старые долги</strong> по умолчанию не оплачены — отметьте те, что отдали.
+    </p>
   {{end}}
 
   {{if not .Stops}}<p class="muted">На этот день нечего везти и не с кого собирать.</p>{{end}}
 
   <div class="stops">
   {{range .Stops}}
-    <div class="stop {{if $route.Closed}}{{if positive .Due}}stop-debt{{else}}stop-done{{end}}{{else if positive .Due}}stop-mark-{{.MarkKind}}{{else}}stop-done{{end}}" id="stop-{{.ID}}">
+    {{$stop := .}}
+    <div class="stop {{if $route.Closed}}{{if positive .Due}}stop-debt{{else}}stop-done{{end}}{{else if positive .Left}}stop-debt{{else}}stop-done{{end}}" id="stop-{{.ID}}">
       <div class="stop-head">
         <div>
           <a href="/technicians/{{.ID}}" class="stop-name">{{.Name}}</a>
@@ -226,10 +242,8 @@
           {{if $route.Closed}}
             {{if positive .Collected}}<div class="ok">получено {{money .Collected}}</div>{{end}}
             {{if positive .Due}}<div class="warn">в должниках {{money .Due}}</div>{{end}}
-            {{if and (not (positive .Collected)) (not (positive .Due))}}<span class="ok">оплачено заранее</span>{{end}}
           {{else if positive .Due}}
-            должен отдать <strong>{{money .Due}}</strong>
-            {{if positive .OldDebt}}<div class="small warn">в т.ч. старый долг {{money .OldDebt}}</div>{{end}}
+            должен <strong>{{money .Due}}</strong>
           {{else}}
             <span class="ok">оплачено — деньги не брать</span>
           {{end}}
@@ -241,64 +255,116 @@
         {{range $i, $o := .Deliveries}}{{range $j, $it := $o.Items}}{{if or $i $j}}, {{end}}{{$it.ServiceName}} × {{$it.Quantity}}{{end}}{{end}}
       </div>
       {{else}}
-      <div class="stop-items muted">Работу не везём — только старый долг</div>
+      <div class="stop-items muted">Работу не везём</div>
       {{end}}
 
-      {{if and (not $route.Closed) (positive .Due)}}
-      <div class="stop-actions">
-        <form method="post" action="/routes/mark" class="mark-buttons">
-          <input type="hidden" name="date" value="{{iso $route.Date}}">
-          <input type="hidden" name="technician_id" value="{{.ID}}">
-          <input type="hidden" name="return" value="{{$.Return}}">
-          {{if eq .MarkKind "not_paid"}}
-            <span class="stop-status warn">✗ Не оплатил — останется в должниках</span>
-            <button class="btn small" name="kind" value="reset">Отменить</button>
-          {{else}}
-            <span class="stop-status ok">✓ {{if eq .MarkKind "kaspi"}}Оплатил через Kaspi{{else if eq .MarkKind "partial"}}Отдал {{money .CollectAmount}}, <span class="warn">долг {{money .Left}}</span>{{else}}Оплатит{{end}}</span>
-            <button class="btn small danger" name="kind" value="not_paid">Не оплатил</button>
+      {{if not $route.Closed}}
+        {{/* ---- Сегодняшняя работа: по умолчанию оплачивают ---- */}}
+        {{if positive .TodayDue}}
+        <div class="stop-part">
+          <div class="part-title">За сегодняшнюю работу: <strong>{{money .TodayDue}}</strong></div>
+          <form method="post" action="/routes/mark" class="mark-buttons">
+            <input type="hidden" name="date" value="{{iso $route.Date}}">
+            <input type="hidden" name="technician_id" value="{{.ID}}">
+            <input type="hidden" name="return" value="{{$view.Return}}">
+            {{if eq .MarkKind "not_paid"}}
+              <span class="stop-status warn">✗ Не оплатил — останется в должниках</span>
+              <button class="btn small" name="kind" value="reset">Отменить</button>
+            {{else}}
+              <span class="stop-status ok">✓ {{if eq .MarkKind "kaspi"}}Оплатил через Kaspi{{else if eq .MarkKind "partial"}}Отдал {{money (sub .TodayDue .TodayLeft)}}, <span class="warn">долг {{money .TodayLeft}}</span>{{else}}Оплатит{{end}}</span>
+              <button class="btn small danger" name="kind" value="not_paid">Не оплатил</button>
+              {{if .Marked}}<button class="btn small ghost" name="kind" value="reset">Сбросить</button>{{end}}
+            {{end}}
+          </form>
+          <details class="partial" {{if eq .MarkKind "partial"}}open{{end}}>
+            <summary class="small muted">Kaspi или часть суммы</summary>
+            <form method="post" action="/routes/mark" class="inline-form">
+              <input type="hidden" name="date" value="{{iso $route.Date}}">
+              <input type="hidden" name="technician_id" value="{{.ID}}">
+              <input type="hidden" name="return" value="{{$view.Return}}">
+              <button class="btn small {{if eq .MarkKind "kaspi"}}active{{end}}" name="kind" value="kaspi">Всё через Kaspi</button>
+            </form>
+            <form method="post" action="/routes/mark" class="inline-form">
+              <input type="hidden" name="date" value="{{iso $route.Date}}">
+              <input type="hidden" name="technician_id" value="{{.ID}}">
+              <input type="hidden" name="kind" value="partial">
+              <input type="hidden" name="return" value="{{$view.Return}}">
+              <input name="amount" inputmode="numeric" required placeholder="сколько отдали" class="price-input"
+                     value="{{if .Mark}}{{if positive .Mark.Amount}}{{.Mark.Amount.Int}}{{end}}{{end}}">
+              <select name="method">
+                <option value="cash" {{if .Mark}}{{if eq .Mark.Method "cash"}}selected{{end}}{{end}}>наличные</option>
+                <option value="kaspi" {{if .Mark}}{{if eq .Mark.Method "kaspi"}}selected{{end}}{{end}}>Kaspi</option>
+              </select>
+              <button class="btn small">Отдал часть</button>
+            </form>
+          </details>
+        </div>
+        {{else if .HasDelivery}}
+        <div class="stop-part small ok">Сегодняшняя работа оплачена заранее — за неё деньги не брать.</div>
+        {{end}}
+
+        {{/* ---- Старые долги: каждый отдельно, по умолчанию не оплачены ---- */}}
+        {{if .Debts}}
+        <div class="stop-part debts">
+          <div class="part-title">Старые долги: <strong class="warn">{{money .OldDebt}}</strong>
+            <span class="muted small">— по умолчанию не оплачены</span></div>
+          {{range .Debts}}
+          <form method="post" action="/routes/debt" class="debt-row {{if .PaidBy}}debt-paid{{end}}">
+            <input type="hidden" name="date" value="{{iso $route.Date}}">
+            <input type="hidden" name="technician_id" value="{{$stop.ID}}">
+            <input type="hidden" name="order_id" value="{{.Order.ID}}">
+            <input type="hidden" name="return" value="{{$view.Return}}">
+            <span class="debt-info">
+              <strong>работа от {{short .Order.ReceivedOn}}</strong>
+              <span class="muted small">{{range $j, $it := .Order.Items}}{{if $j}}, {{end}}{{$it.ServiceName}} × {{$it.Quantity}}{{end}}</span>
+            </span>
+            <span class="debt-sum">{{money .Left}}</span>
+            {{if .PaidBy}}
+              <span class="stop-status ok">✓ Оплатил{{if eq .PaidBy "kaspi"}} (Kaspi){{end}}</span>
+              <button class="btn small ghost" name="paid" value="no">Отменить</button>
+            {{else}}
+              <button class="btn small" name="paid" value="cash">Оплатил</button>
+              <button class="btn small ghost" name="paid" value="kaspi">Kaspi</button>
+            {{end}}
+          </form>
           {{end}}
-        </form>
-        <details class="partial" {{if eq .MarkKind "partial"}}open{{end}}>
-          <summary class="small muted">Kaspi или часть суммы</summary>
-          <form method="post" action="/routes/mark" class="inline-form">
+          {{if gt (len .Debts) 1}}
+          <form method="post" action="/routes/debt" class="mark-buttons debt-all">
             <input type="hidden" name="date" value="{{iso $route.Date}}">
-            <input type="hidden" name="technician_id" value="{{.ID}}">
-            <input type="hidden" name="return" value="{{$.Return}}">
-            <button class="btn small {{if eq .MarkKind "kaspi"}}active{{end}}" name="kind" value="kaspi">Всё через Kaspi</button>
+            <input type="hidden" name="technician_id" value="{{$stop.ID}}">
+            <input type="hidden" name="return" value="{{$view.Return}}">
+            <button class="btn small primary" name="paid" value="cash">Оплатил все долги ({{money .OldDebt}})</button>
+            <button class="btn small ghost" name="paid" value="kaspi">Все через Kaspi</button>
+            {{if .DebtsMarked}}<button class="btn small ghost" name="paid" value="no">Снять все отметки</button>{{end}}
           </form>
-          <form method="post" action="/routes/mark" class="inline-form">
-            <input type="hidden" name="date" value="{{iso $route.Date}}">
-            <input type="hidden" name="technician_id" value="{{.ID}}">
-            <input type="hidden" name="kind" value="partial">
-            <input type="hidden" name="return" value="{{$.Return}}">
-            <input name="amount" inputmode="numeric" required placeholder="сколько отдали" class="price-input"
-                   value="{{if .Mark}}{{if positive .Mark.Amount}}{{.Mark.Amount.Int}}{{end}}{{end}}">
-            <select name="method">
-              <option value="cash" {{if .Mark}}{{if eq .Mark.Method "cash"}}selected{{end}}{{end}}>наличные</option>
-              <option value="kaspi" {{if .Mark}}{{if eq .Mark.Method "kaspi"}}selected{{end}}{{end}}>Kaspi</option>
-            </select>
-            <button class="btn small">Отдал часть</button>
-          </form>
-        </details>
-      </div>
+          {{end}}
+        </div>
+        {{end}}
+      {{else if positive .Due}}
+        <div class="stop-part small">
+          <span class="warn">Остались долги:</span>
+          {{range $i, $d := .Today}}{{if $i}}; {{end}}работа от {{short $d.Order.ReceivedOn}} — {{money $d.Left}}{{end}}{{if and .Today .Debts}}; {{end}}
+          {{range $i, $d := .Debts}}{{if $i}}; {{end}}работа от {{short $d.Order.ReceivedOn}} — {{money $d.Left}}{{end}}
+        </div>
       {{end}}
     </div>
   {{end}}
   </div>
 
   {{if and (not .Closed) .Stops}}
-    {{if $.CanClose}}
+    {{if $view.CanClose}}
     <form method="post" action="/routes/close" class="close-route"
-          onsubmit="return confirm('Завершить маршрут? Все, кого вы не отметили «Не оплатил», будут записаны как оплатившие.')">
+          onsubmit="return confirm('Завершить маршрут? За сегодняшнюю работу все, кого вы не отметили «Не оплатил», будут записаны как оплатившие. Старые долги — только отмеченные.')">
       <input type="hidden" name="courier_id" value="{{.Courier.ID}}">
-      <input type="hidden" name="return" value="{{$.Return}}">
+      <input type="hidden" name="return" value="{{$view.Return}}">
       <input type="hidden" name="date" value="{{iso .Date}}">
       <div class="small">
-        Соберёт <strong>{{money (sub .TotalDue .TotalLeft)}}</strong>
+        Соберёт <strong>{{money .TotalCollect}}</strong>
         {{if positive .TotalLeft}} · в должниках останется <strong class="warn">{{money .TotalLeft}}</strong>{{end}}
       </div>
       <button class="btn primary">Завершить маршрут</button>
     </form>
+    {{if .Reopened}}<p class="hint-line">Завершение этого маршрута отменяли — сам в 17:00 он уже не закроется, завершите вручную.</p>{{end}}
     {{else}}
     <p class="hint-line">Маршрут можно будет завершить в день развоза.</p>
     {{end}}

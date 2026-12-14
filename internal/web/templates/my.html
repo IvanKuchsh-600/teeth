@@ -13,8 +13,8 @@
 <section class="card"><p class="muted">Ваш аккаунт не привязан к курьеру. Попросите владельца это исправить.</p></section>
 {{else}}
   {{if .IsWeekend}}<div class="alert">Это выходной день: обычно развоза нет.</div>{{end}}
-  {{template "route_card" (routeCard .Route .CanClose .Return)}}
-  {{if and (not .Route.Closed) .Route.Stops .CanClose}}
+  {{template "route_card" (routeCard .Route .CanClose .IsToday .Return)}}
+  {{if and (not .Route.Closed) .Route.Stops .CanClose (not .Route.Reopened)}}
     <p class="hint-line">Если забыть завершить маршрут, он закроется сам в 17:00.</p>
   {{end}}
 {{end}}

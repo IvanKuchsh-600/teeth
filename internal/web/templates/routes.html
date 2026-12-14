@@ -21,7 +21,7 @@
 {{end}}
 
 {{range .Routes}}
-{{template "route_card" (routeCard . $.CanClose $.Return)}}
+{{template "route_card" (routeCard . $.CanClose $.IsToday $.Return)}}
 {{else}}
 <section class="card">
   <p class="muted">Нет работающих курьеров. Добавьте их на странице <a href="/couriers">«Курьеры»</a>.</p>

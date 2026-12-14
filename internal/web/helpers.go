@@ -39,8 +39,8 @@ var templateFuncs = template.FuncMap{
 	// me — текущий пользователь; подменяется в render для каждого запроса.
 	"me": func() *domain.User { return nil },
 	// routeCard — данные для общей карточки маршрута.
-	"routeCard": func(r domain.Route, canClose bool, ret string) routeView {
-		return routeView{Route: r, CanClose: canClose, Return: ret}
+	"routeCard": func(r domain.Route, canClose, isToday bool, ret string) routeView {
+		return routeView{Route: r, CanClose: canClose, IsToday: isToday, Return: ret}
 	},
 }
 
@@ -48,6 +48,7 @@ var templateFuncs = template.FuncMap{
 type routeView struct {
 	Route    domain.Route
 	CanClose bool   // день наступил — маршрут можно завершить
+	IsToday  bool   // маршрут на сегодня (курьер может отменить завершение только в этот день)
 	Return   string // куда вернуться после отметки
 }
 

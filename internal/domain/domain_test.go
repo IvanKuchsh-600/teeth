@@ -136,6 +136,7 @@ func TestNextWorkday(t *testing.T) {
 }
 
 func TestRouteStopCollect(t *testing.T) {
+	today := []RouteDebt{{Left: 10000}}
 	cases := []struct {
 		name   string
 		mark   *StopMark
@@ -143,28 +144,35 @@ func TestRouteStopCollect(t *testing.T) {
 		method PaymentMethod
 		left   Money
 	}{
-		{"наличные", &StopMark{Kind: MarkCash}, 10000, MethodCash, 0},
+		{"без отметки — наличные", nil, 10000, MethodCash, 0},
 		{"kaspi", &StopMark{Kind: MarkKaspi}, 10000, MethodKaspi, 0},
 		{"не отдал", &StopMark{Kind: MarkNotPaid}, 0, "", 10000},
 		{"часть", &StopMark{Kind: MarkPartial, Amount: 4000, Method: MethodCash}, 4000, MethodCash, 6000},
 		{"часть больше долга", &StopMark{Kind: MarkPartial, Amount: 15000, Method: MethodKaspi}, 10000, MethodKaspi, 0},
 	}
 	for _, c := range cases {
-		s := RouteStop{Due: 10000, Mark: c.mark}
+		s := RouteStop{Today: today, Mark: c.mark}
 		amount, method := s.Collect()
 		if amount != c.amount || method != c.method || s.Left() != c.left {
 			t.Errorf("%s: collect %d %q left %d, want %d %q %d", c.name, amount, method, s.Left(), c.amount, c.method, c.left)
 		}
 	}
-	if a, _ := (RouteStop{Due: 0}).Collect(); a != 0 {
+	if a, _ := (RouteStop{}).Collect(); a != 0 {
 		t.Error("без долга ничего не забираем")
 	}
-	// Без отметки всё наличными — и с работой, и когда только старый долг.
-	if a, m := (RouteStop{Due: 5000, HasDelivery: true}).Collect(); a != 5000 || m != MethodCash {
-		t.Errorf("с работой без отметки: %d %q", a, m)
+}
+
+func TestRouteStopDebts(t *testing.T) {
+	s := RouteStop{
+		Today: []RouteDebt{{Left: 3000}},
+		Debts: []RouteDebt{{Left: 1000}, {Left: 2000, PaidBy: MethodKaspi}, {Left: 4000}},
 	}
-	if a, m := (RouteStop{Due: 5000}).Collect(); a != 5000 || m != MethodCash {
-		t.Errorf("только долг без отметки: %d %q", a, m)
+	if s.OldDebt() != 7000 || s.Due() != 10000 {
+		t.Errorf("OldDebt %d Due %d", s.OldDebt(), s.Due())
+	}
+	// Сегодня — наличными по умолчанию, из старых долгов отмечен только один.
+	if s.CollectAmount() != 5000 || s.Left() != 5000 || s.DebtsMarked() != 1 {
+		t.Errorf("collect %d left %d marked %d", s.CollectAmount(), s.Left(), s.DebtsMarked())
 	}
 }
 

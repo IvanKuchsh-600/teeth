@@ -536,8 +536,8 @@ type CourierSummary struct {
 	Cabinets int
 }
 
-// StopMarkKind — отметка курьера по кабинету.
-// Без отметки: если везли работу — отдал всё наличными, если только забрать долг — не отдал.
+// StopMarkKind — отметка курьера по сегодняшней работе кабинета.
+// Без отметки считается, что за сегодняшнюю работу отдали всё наличными.
 type StopMarkKind string
 
 const (
@@ -574,42 +574,98 @@ func (m StopMark) Validate() error {
 	return Invalid("неизвестная отметка")
 }
 
+// RouteDebt — неоплаченная работа кабинета в маршруте.
+type RouteDebt struct {
+	Order  Order
+	Left   Money         // сколько не доплачено
+	PaidBy PaymentMethod // для старого долга: курьер отметил «оплатил» (наличные/Kaspi); "" — не оплачен
+}
+
 // RouteStop — кабинет в маршруте курьера на день.
 type RouteStop struct {
 	Technician
-	Deliveries []Order // работы, которые нужно отвезти в этот день
-	Due        Money   // сколько осталось забрать (с учётом старого долга)
-	OldDebt    Money   // из них долг с прошлых дней
-	Collected  Money   // сколько уже получено по этому маршруту (после закрытия)
+	Deliveries []Order     // работы, которые нужно отвезти в этот день
+	Today      []RouteDebt // неоплаченные работы этого дня: по умолчанию их оплачивают курьеру
+	Debts      []RouteDebt // старые долги (работы прошлых дней), от старых к новым: по умолчанию не оплачены
+	Collected  Money       // сколько получено по этому маршруту (после закрытия)
 	// HasDelivery — в этот день кабинету везут работу (иначе только старый долг).
 	HasDelivery bool
-	Mark        *StopMark
+	Mark        *StopMark // отметка по сегодняшней работе
 }
 
-// Collect — сколько и как будет получено при закрытии маршрута.
+// TodayDue — сколько должны отдать за работу этого дня.
+func (s RouteStop) TodayDue() Money {
+	var sum Money
+	for _, d := range s.Today {
+		sum += d.Left
+	}
+	return sum
+}
+
+// OldDebt — сумма старых долгов.
+func (s RouteStop) OldDebt() Money {
+	var sum Money
+	for _, d := range s.Debts {
+		sum += d.Left
+	}
+	return sum
+}
+
+// Due — всего долга у кабинета (сегодня + старые долги).
+func (s RouteStop) Due() Money { return s.TodayDue() + s.OldDebt() }
+
+// Collect — сколько и как будет получено за сегодняшнюю работу при закрытии маршрута.
 func (s RouteStop) Collect() (Money, PaymentMethod) {
-	if s.Due <= 0 {
+	due := s.TodayDue()
+	if due <= 0 {
 		return 0, ""
 	}
 	switch s.MarkKind() {
 	case string(MarkCash):
-		return s.Due, MethodCash
+		return due, MethodCash
 	case string(MarkKaspi):
-		return s.Due, MethodKaspi
+		return due, MethodKaspi
 	case string(MarkPartial):
-		return min(s.Mark.Amount, s.Due), s.Mark.Method
+		return min(s.Mark.Amount, due), s.Mark.Method
 	}
 	return 0, ""
 }
 
-// CollectAmount — сумма, которая будет получена при закрытии.
-func (s RouteStop) CollectAmount() Money { a, _ := s.Collect(); return a }
+// DebtsPaid — сколько старых долгов курьер отметил оплаченными.
+func (s RouteStop) DebtsPaid() Money {
+	var sum Money
+	for _, d := range s.Debts {
+		if d.PaidBy != "" {
+			sum += d.Left
+		}
+	}
+	return sum
+}
 
-// Left — сколько останется долга после закрытия маршрута.
-func (s RouteStop) Left() Money { return s.Due - s.CollectAmount() }
+// DebtsMarked — сколько старых долгов отмечено оплаченными (штук).
+func (s RouteStop) DebtsMarked() int {
+	n := 0
+	for _, d := range s.Debts {
+		if d.PaidBy != "" {
+			n++
+		}
+	}
+	return n
+}
 
-// MarkKind — действующая отметка как строка: явная или по умолчанию —
-// "cash" (все, кто должен, по умолчанию отдают всё наличными, включая старые долги).
+// CollectAmount — сколько всего будет получено при закрытии (сегодня + отмеченные долги).
+func (s RouteStop) CollectAmount() Money {
+	a, _ := s.Collect()
+	return a + s.DebtsPaid()
+}
+
+// TodayLeft — сколько останется долга за сегодняшнюю работу.
+func (s RouteStop) TodayLeft() Money { a, _ := s.Collect(); return s.TodayDue() - a }
+
+// Left — сколько всего останется долга после закрытия маршрута.
+func (s RouteStop) Left() Money { return s.Due() - s.CollectAmount() }
+
+// MarkKind — действующая отметка по сегодняшней работе: явная или "cash" по умолчанию.
 func (s RouteStop) MarkKind() string {
 	if s.Mark != nil {
 		return string(s.Mark.Kind)
@@ -628,33 +684,26 @@ type Route struct {
 	Closed    bool
 	ClosedAt  time.Time
 	Collected Money
+	Reopened  bool // завершение отменяли: сам в 17:00 уже не закроется
 }
 
-// TotalDue — сколько всего нужно забрать по маршруту.
+// TotalDue — сколько всего должны кабинеты маршрута.
 func (r Route) TotalDue() Money {
 	var sum Money
 	for _, s := range r.Stops {
-		sum += s.Due
+		sum += s.Due()
 	}
 	return sum
 }
 
-// TotalBy — сколько будет получено указанным способом при закрытии.
-func (r Route) TotalBy(m PaymentMethod) Money {
+// TotalCollect — сколько будет получено при закрытии.
+func (r Route) TotalCollect() Money {
 	var sum Money
 	for _, s := range r.Stops {
-		if a, method := s.Collect(); method == m {
-			sum += a
-		}
+		sum += s.CollectAmount()
 	}
 	return sum
 }
-
-// TotalCash — ожидается наличными.
-func (r Route) TotalCash() Money { return r.TotalBy(MethodCash) }
-
-// TotalKaspi — ожидается через Kaspi.
-func (r Route) TotalKaspi() Money { return r.TotalBy(MethodKaspi) }
 
 // TotalLeft — сколько останется долга после закрытия.
 func (r Route) TotalLeft() Money {
