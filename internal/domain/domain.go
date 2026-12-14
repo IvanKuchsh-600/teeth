@@ -530,36 +530,10 @@ func (c Courier) Validate() error {
 	return nil
 }
 
-// CourierSummary — курьер, число его кабинетов и наличные у него на руках.
+// CourierSummary — курьер и число его кабинетов.
 type CourierSummary struct {
 	Courier
-	Cabinets   int
-	CashOnHand Money // получено наличными по маршрутам минус сданное владельцу
-}
-
-// Handover — курьер сдал наличные владельцу.
-type Handover struct {
-	ID          int64
-	CourierID   int64
-	CourierName string
-	Amount      Money
-	HandedOn    time.Time
-	Note        string
-}
-
-// Validate проверяет сдачу денег.
-func (h Handover) Validate() error {
-	switch {
-	case h.CourierID <= 0:
-		return Invalid("не указан курьер")
-	case h.Amount <= 0:
-		return Invalid("сумма должна быть больше нуля")
-	case h.Amount > 100_000_000:
-		return Invalid("слишком большая сумма")
-	case h.HandedOn.IsZero():
-		return Invalid("не указана дата")
-	}
-	return nil
+	Cabinets int
 }
 
 // StopMarkKind — отметка курьера по кабинету.

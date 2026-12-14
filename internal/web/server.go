@@ -57,11 +57,6 @@ type Repository interface {
 	CloseRoute(ctx context.Context, courierID int64, date time.Time) (domain.Money, error)
 	MoveDeliveries(ctx context.Context, from, to time.Time) (int64, error)
 
-	CourierCash(ctx context.Context, courierID int64) (domain.Money, error)
-	CreateHandover(ctx context.Context, h domain.Handover) (int64, error)
-	ListHandovers(ctx context.Context, courierID int64, limit int) ([]domain.Handover, error)
-	DeleteHandover(ctx context.Context, id int64) error
-
 	CountUsers(ctx context.Context) (int, error)
 	CreateUser(ctx context.Context, u domain.User, passwordHash string) (int64, error)
 	CreateFirstOwner(ctx context.Context, login, passwordHash string) (int64, error)
@@ -148,8 +143,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /couriers", s.createCourier)
 	mux.HandleFunc("POST /couriers/assign", s.assignCouriers)
 	mux.HandleFunc("POST /couriers/{id}", s.updateCourier)
-	mux.HandleFunc("POST /couriers/{id}/handover", s.createHandover)
-	mux.HandleFunc("POST /handovers/{id}/delete", s.deleteHandover)
 
 	mux.HandleFunc("GET /settings", s.settings)
 	mux.HandleFunc("POST /settings/services/{id}", s.updateService)

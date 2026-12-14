@@ -34,6 +34,7 @@ var templateFuncs = template.FuncMap{
 	"positive": func(m domain.Money) bool { return m > 0 },
 	"negative": func(m domain.Money) bool { return m < 0 },
 	"neg":      func(m domain.Money) domain.Money { return -m },
+	"sub":      func(a, b domain.Money) domain.Money { return a - b },
 	"lower":    strings.ToLower,
 	// me — текущий пользователь; подменяется в render для каждого запроса.
 	"me": func() *domain.User { return nil },

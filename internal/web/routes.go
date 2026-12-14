@@ -204,8 +204,6 @@ type couriersPage struct {
 	Technicians []domain.TechnicianBalance // для распределения: сначала без курьера
 	Unassigned  int
 	Assigned    string // сообщение после сохранения
-	Handovers   []domain.Handover
-	Today       time.Time
 }
 
 func (s *Server) couriers(w http.ResponseWriter, r *http.Request) {
@@ -219,13 +217,7 @@ func (s *Server) couriers(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	handovers, err := s.repo.ListHandovers(r.Context(), 0, 20)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	page := couriersPage{base: base{"Курьеры", "couriers"}, Couriers: list, Assigned: r.URL.Query().Get("assigned"),
-		Handovers: handovers, Today: s.today()}
+	page := couriersPage{base: base{"Курьеры", "couriers"}, Couriers: list, Assigned: r.URL.Query().Get("assigned")}
 	// Сначала кабинеты без курьера, остальные по алфавиту (как пришли из базы).
 	for _, t := range techs {
 		if t.CourierID == 0 {
@@ -301,46 +293,6 @@ func (s *Server) updateCourier(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/couriers", http.StatusSeeOther)
 }
 
-// createHandover — курьер сдал наличные владельцу.
-func (s *Server) createHandover(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	amount, err := parseMoney(r.PostFormValue("amount"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	day := s.today()
-	if v := r.PostFormValue("date"); v != "" {
-		if day, err = domain.ParseDate(v); err != nil {
-			s.fail(w, r, err)
-			return
-		}
-	}
-	h := domain.Handover{CourierID: id, Amount: amount, HandedOn: day, Note: strings.TrimSpace(r.PostFormValue("note"))}
-	if _, err := s.repo.CreateHandover(r.Context(), h); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	http.Redirect(w, r, "/couriers#cash", http.StatusSeeOther)
-}
-
-func (s *Server) deleteHandover(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if err := s.repo.DeleteHandover(r.Context(), id); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	http.Redirect(w, r, "/couriers#cash", http.StatusSeeOther)
-}
-
 // ---------- Кабинет курьера ----------
 
 type myPage struct {
@@ -353,8 +305,6 @@ type myPage struct {
 	Route      domain.Route
 	CanClose   bool
 	Return     string
-	Cash       domain.Money
-	Handovers  []domain.Handover
 }
 
 // myRoute — маршрут вошедшего курьера на день.
@@ -382,14 +332,6 @@ func (s *Server) myRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page.Route.ClosedAt = page.Route.ClosedAt.In(s.loc)
-		if page.Cash, err = s.repo.CourierCash(r.Context(), me.CourierID); err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		if page.Handovers, err = s.repo.ListHandovers(r.Context(), me.CourierID, 5); err != nil {
-			s.fail(w, r, err)
-			return
-		}
 	}
 	s.render(w, r, http.StatusOK, "my.html", page)
 }

@@ -181,5 +181,14 @@ details.partial[open] summary { margin-bottom: 6px; }
 .userbox .btn.ghost { color: #cbd5e1; border-color: #374151; background: transparent; }
 .auth-card { max-width: 380px; margin: 48px auto; }
 .auth-card .form label { display: block; }
-.cash-box { font-size: 22px; font-weight: 700; }
 .row-off td { opacity: .55; }
+
+/* Маршрут: «все платят», курьер отмечает только «Не оплатил» */
+.mark-buttons { align-items: center; }
+.mark-buttons .stop-status { flex-basis: auto; margin-right: 8px; font-size: 14px; }
+.stop-status.ok { color: var(--ok); }
+.stop-status.warn { color: var(--warn); }
+.btn.danger { border-color: #fca5a5; color: #b91c1c; background: #fff; }
+.btn.danger:hover { background: #fef2f2; }
+.partial summary { cursor: pointer; margin-top: 6px; }
+.partial .inline-form { margin-top: 6px; }
