@@ -276,6 +276,7 @@
 
 {{define "route_card"}}
 {{$view := .}}
+{{$isOwner := false}}{{with me}}{{$isOwner = .IsOwner}}{{end}}
 {{with .Route}}
 {{$route := .}}
 <section class="card" id="courier-{{.Courier.ID}}">
@@ -316,7 +317,7 @@
     <div class="stop {{if $route.Closed}}{{if positive .Due}}stop-debt{{else}}stop-done{{end}}{{else if positive .Left}}stop-debt{{else}}stop-done{{end}}" id="stop-{{.ID}}">
       <div class="stop-head">
         <div>
-          <a href="/technicians/{{.ID}}" class="stop-name">{{.Name}}</a>
+          {{if $isOwner}}<a href="/technicians/{{.ID}}" class="stop-name">{{.Name}}</a>{{else}}<span class="stop-name">{{.Name}}</span>{{end}}
           {{if eq .Billing "monthly"}}<span class="badge muted-badge">в конце месяца</span>{{end}}
           {{if or .Phone .MapURL}}<div class="stop-links">
             {{if .MapURL}}<a class="map-link" href="{{.MapURL}}" target="_blank" rel="noopener">{{template "ico" "map"}}<span>Как доехать{{if .Is2GIS}} · 2ГИС{{end}}</span></a>{{end}}
