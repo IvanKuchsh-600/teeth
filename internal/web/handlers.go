@@ -100,9 +100,6 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 
 type orderForm struct {
 	TechnicianID         int64
-	NewTechnician        string
-	NewTechnicianBilling domain.Billing
-	NewTechnicianCourier int64
 	Date                 string
 	Qty                  map[int64]string
 	PaidNow              bool
@@ -116,16 +113,13 @@ type orderPage struct {
 	Form        orderForm
 	Technicians []domain.TechnicianBalance
 	Services    []domain.Service
-	Billings    []domain.Billing
 	Methods     []domain.PaymentMethod
-	Couriers    []domain.CourierSummary
 }
 
 func (s *Server) newOrder(w http.ResponseWriter, r *http.Request) {
 	form := orderForm{
 		Date:                 s.today().Format(domain.DateLayout),
 		Qty:                  map[int64]string{},
-		NewTechnicianBilling: domain.BillingImmediate,
 		Method:               domain.MethodCash,
 	}
 	if v := r.URL.Query().Get("date"); v != "" {
@@ -141,9 +135,6 @@ func (s *Server) renderOrderForm(w http.ResponseWriter, r *http.Request, status 
 	if !form.Method.Valid() {
 		form.Method = domain.MethodCash
 	}
-	if !form.NewTechnicianBilling.Valid() {
-		form.NewTechnicianBilling = domain.BillingImmediate
-	}
 	techs, err := s.repo.ListTechnicians(r.Context(), s.today())
 	if err != nil {
 		s.fail(w, r, err)
@@ -154,19 +145,12 @@ func (s *Server) renderOrderForm(w http.ResponseWriter, r *http.Request, status 
 		s.fail(w, r, err)
 		return
 	}
-	couriers, err := s.repo.ListCouriers(r.Context())
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
 	s.render(w, r, status, "order_new.html", orderPage{
-		Couriers:    couriers,
 		base:        base{"Приём работы", "order"},
 		Error:       errMsg,
 		Form:        form,
 		Technicians: techs,
 		Services:    services,
-		Billings:    domain.Billings,
 		Methods:     domain.PaymentMethods,
 	})
 }
@@ -184,8 +168,6 @@ func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	form := orderForm{
-		NewTechnician:        strings.TrimSpace(r.PostFormValue("new_technician")),
-		NewTechnicianBilling: domain.Billing(r.PostFormValue("new_technician_billing")),
 		Date:                 r.PostFormValue("date"),
 		Note:                 strings.TrimSpace(r.PostFormValue("note")),
 		PaidNow:              r.PostFormValue("paid_now") != "",
@@ -193,7 +175,6 @@ func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 		Qty:                  map[int64]string{},
 	}
 	form.TechnicianID, _ = strconv.ParseInt(r.PostFormValue("technician_id"), 10, 64)
-	form.NewTechnicianCourier, _ = strconv.ParseInt(r.PostFormValue("new_technician_courier"), 10, 64)
 
 	n := domain.NewOrder{TechnicianID: form.TechnicianID, Note: form.Note, PaidNow: form.PaidNow, Method: form.Method}
 	var formErr error
@@ -221,20 +202,7 @@ func (s *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 		formErr = n.ValidateItems()
 	}
 	if formErr == nil && n.TechnicianID == 0 {
-		if form.NewTechnician == "" {
-			formErr = domain.Invalid("выберите кабинет из списка или впишите название нового")
-		} else {
-			id, err := s.repo.CreateTechnician(ctx, domain.Technician{
-				Name:      form.NewTechnician,
-				Billing:   form.NewTechnicianBilling,
-				CourierID: form.NewTechnicianCourier,
-			})
-			if err != nil {
-				formErr = err
-			} else {
-				n.TechnicianID, form.TechnicianID, form.NewTechnician = id, id, ""
-			}
-		}
+		formErr = domain.Invalid("выберите кабинет")
 	}
 	if formErr == nil {
 		_, formErr = s.repo.CreateOrder(ctx, n)

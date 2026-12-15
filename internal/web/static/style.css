@@ -398,3 +398,37 @@ details.partial[open] summary::after { content: " ▴"; }
     padding: 8px 12px; border: 1px solid #86efac; border-radius: 8px; background: #f0fdf4; font-size: 15px;
   }
 }
+
+/* Выбор кабинета с поиском (приём работы) */
+.field { display: flex; flex-direction: column; gap: 4px; }
+.combo { position: relative; }
+.combo-input { width: 100%; padding-right: 72px; }
+.combo.has-value .combo-input { font-weight: 600; }
+.combo.invalid .combo-input { border-color: var(--error); outline: 2px solid var(--error-bg); }
+.combo-toggle, .combo-clear {
+  position: absolute; top: 0; bottom: 0; width: 34px; border: 0; background: none;
+  color: var(--muted); font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.combo-toggle { right: 2px; }
+.combo-clear { right: 34px; font-size: 14px; }
+.combo.open .combo-toggle { transform: rotate(180deg); }
+.combo-list {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 50;
+  margin: 0; padding: 4px; list-style: none; max-height: 320px; overflow-y: auto;
+  background: #fff; border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .16); -webkit-overflow-scrolling: touch;
+}
+.combo-list li[role="option"] {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  padding: 9px 10px; border-radius: 8px; cursor: pointer;
+}
+.combo-list li.active { background: var(--accent-bg); }
+.combo-list li.selected .combo-name { font-weight: 700; color: var(--accent); }
+.combo-name { color: var(--text); }
+.combo-name mark { background: #fde68a; color: inherit; border-radius: 2px; padding: 0 1px; }
+.combo-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.combo-empty { padding: 10px; color: var(--muted); font-size: 14px; }
+@media (max-width: 760px) {
+  .combo-list { max-height: 50vh; }
+  .combo-list li[role="option"] { padding: 12px 10px; }
+}

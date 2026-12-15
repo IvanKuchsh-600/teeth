@@ -4,32 +4,23 @@
 {{if .Error}}<div class="alert error">{{.Error}}</div>{{end}}
 
 <form method="post" action="/orders" class="card form narrow" id="order-form">
-  <div class="row-2">
-    <label>Кабинет
-      <select name="technician_id" id="technician">
-        <option value="">— выберите —</option>
-        {{range .Technicians}}<option value="{{.ID}}" data-billing="{{.Billing}}" data-deliverer="{{.CourierName}}" {{if eq .ID $.Form.TechnicianID}}selected{{end}}>{{.Name}}</option>{{end}}
-      </select>
-    </label>
-    <label>…или новый кабинет
-      <input name="new_technician" id="new-technician" value="{{.Form.NewTechnician}}" placeholder="Название нового кабинета" autocomplete="off">
-    </label>
-  </div>
-  <div class="hint-line" id="billing-hint"></div>
-
-  <div id="new-tech-billing" hidden>
-    <div class="hint-line">Как рассчитывается новый кабинет:</div>
-    <div class="choice">
-      {{range .Billings}}
-      <label><input type="radio" name="new_technician_billing" value="{{.}}" {{if eq . $.Form.NewTechnicianBilling}}checked{{end}}> {{.Label}}</label>
-      {{end}}
+  <div class="field">
+    <label for="tech-search">Кабинет</label>
+    {{/* Поиск по кабинетам: печатаете — список сужается; стрелка — показать все. Без JS работает обычный список. */}}
+    <div class="combo" id="tech-combo" hidden>
+      <input type="text" id="tech-search" class="combo-input" placeholder="Начните печатать или выберите из списка"
+             autocomplete="off" autocapitalize="none" spellcheck="false"
+             role="combobox" aria-expanded="false" aria-controls="tech-list" aria-autocomplete="list">
+      <button type="button" class="combo-clear" id="tech-clear" aria-label="Очистить" hidden>✕</button>
+      <button type="button" class="combo-toggle" id="tech-toggle" aria-label="Показать все кабинеты" tabindex="-1">▾</button>
+      <ul class="combo-list" id="tech-list" role="listbox" hidden></ul>
     </div>
-    <label>Курьер
-      <select name="new_technician_courier">
-        <option value="">— не назначен —</option>
-        {{range .Couriers}}{{if .Active}}<option value="{{.ID}}" {{if eq .ID $.Form.NewTechnicianCourier}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}
-      </select>
-    </label>
+    <select name="technician_id" id="technician">
+      <option value="">— выберите —</option>
+      {{range .Technicians}}<option value="{{.ID}}" data-billing="{{.Billing}}" data-deliverer="{{.CourierName}}" {{if eq .ID $.Form.TechnicianID}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+    <div class="hint-line" id="billing-hint"></div>
+    {{if not .Technicians}}<div class="hint-line warn">Кабинетов пока нет — добавьте их во вкладке <a href="/technicians">«Кабинеты»</a>.</div>{{end}}
   </div>
 
   <label>Дата приёма
@@ -89,13 +80,10 @@
   inputs.forEach(function (i) { i.addEventListener('input', updateTotal); });
   updateTotal();
 
-  // Кабинет: из списка или новый; подсказка о типе расчёта и курьере.
+  // Кабинет: подсказка о типе расчёта и курьере.
   var sel = document.getElementById('technician');
-  var fresh = document.getElementById('new-technician');
   var hint = document.getElementById('billing-hint');
-  var newBilling = document.getElementById('new-tech-billing');
   function updateTech() {
-    newBilling.hidden = !fresh.value.trim();
     var opt = sel.options[sel.selectedIndex];
     var billing = opt && opt.dataset.billing;
     var courier = opt && opt.dataset.deliverer;
@@ -116,9 +104,153 @@
     }
     hint.textContent = text;
   }
-  sel.addEventListener('change', function () { if (sel.value) fresh.value = ''; updateTech(); });
-  fresh.addEventListener('input', function () { if (fresh.value) sel.value = ''; updateTech(); });
+  sel.addEventListener('change', updateTech);
   updateTech();
+
+  // Поиск кабинета.
+  (function () {
+    var combo = document.getElementById('tech-combo');
+    var input = document.getElementById('tech-search');
+    var list = document.getElementById('tech-list');
+    var toggle = document.getElementById('tech-toggle');
+    var clear = document.getElementById('tech-clear');
+    var form = document.getElementById('order-form');
+    var items = Array.prototype.slice.call(sel.options).filter(function (o) { return o.value; }).map(function (o) {
+      return { id: o.value, name: o.textContent, low: o.textContent.toLowerCase(),
+               billing: o.dataset.billing, courier: o.dataset.deliverer };
+    });
+    var shown = [], active = -1;
+
+    combo.hidden = false;
+    sel.hidden = true;
+
+    function selected() { var o = sel.options[sel.selectedIndex]; return o && o.value ? o : null; }
+    function syncInput() {
+      var o = selected();
+      input.value = o ? o.textContent : '';
+      clear.hidden = !o;
+      combo.classList.toggle('has-value', !!o);
+    }
+    function open() { list.hidden = false; input.setAttribute('aria-expanded', 'true'); combo.classList.add('open'); }
+    function close() { list.hidden = true; input.setAttribute('aria-expanded', 'false'); combo.classList.remove('open'); active = -1; }
+
+    function render(q) {
+      q = (q || '').trim().toLowerCase();
+      shown = items.filter(function (it) { return !q || it.low.indexOf(q) !== -1; });
+      // Сначала те, что начинаются с набранного.
+      if (q) shown.sort(function (a, b) { return (b.low.indexOf(q) === 0) - (a.low.indexOf(q) === 0); });
+      list.textContent = '';
+      if (!shown.length) {
+        var li = document.createElement('li');
+        li.className = 'combo-empty';
+        li.textContent = 'Ничего не найдено. Новый кабинет добавляется во вкладке «Кабинеты».';
+        list.appendChild(li);
+      }
+      shown.forEach(function (it, i) {
+        var li = document.createElement('li');
+        li.setAttribute('role', 'option');
+        li.dataset.index = i;
+        if (it.id === sel.value) li.classList.add('selected');
+        var name = document.createElement('span');
+        name.className = 'combo-name';
+        var at = q ? it.low.indexOf(q) : -1;
+        if (at >= 0) {
+          name.appendChild(document.createTextNode(it.name.slice(0, at)));
+          var m = document.createElement('mark');
+          m.textContent = it.name.slice(at, at + q.length);
+          name.appendChild(m);
+          name.appendChild(document.createTextNode(it.name.slice(at + q.length)));
+        } else {
+          name.textContent = it.name;
+        }
+        li.appendChild(name);
+        var meta = document.createElement('span');
+        meta.className = 'combo-meta';
+        meta.textContent = (it.billing === 'monthly' ? 'в конце месяца' : 'сразу') + (it.courier ? ' · ' + it.courier : '');
+        li.appendChild(meta);
+        list.appendChild(li);
+      });
+      active = shown.length ? 0 : -1;
+      shown.forEach(function (it, i) { if (it.id === sel.value) active = i; });
+      highlight();
+    }
+    function highlight() {
+      Array.prototype.forEach.call(list.querySelectorAll('li[role="option"]'), function (li) {
+        var on = Number(li.dataset.index) === active;
+        li.classList.toggle('active', on);
+        if (on) li.scrollIntoView({ block: 'nearest' });
+      });
+    }
+    function choose(i) {
+      var it = shown[i];
+      if (!it) return;
+      sel.value = it.id;
+      sel.dispatchEvent(new Event('change'));
+      syncInput();
+      combo.classList.remove('invalid');
+      close();
+    }
+
+    input.addEventListener('focus', function () { input.select(); render(selected() ? '' : input.value); open(); });
+    input.addEventListener('click', function () { if (list.hidden) { render(selected() ? '' : input.value); open(); } });
+    input.addEventListener('input', function () {
+      if (sel.value) { sel.value = ''; sel.dispatchEvent(new Event('change')); }
+      clear.hidden = !input.value;
+      combo.classList.remove('has-value');
+      render(input.value);
+      open();
+    });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (list.hidden) { render(input.value); open(); return; }
+        if (shown.length) active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
+        highlight();
+      } else if (e.key === 'Enter') {
+        if (!list.hidden && active >= 0) { e.preventDefault(); choose(active); }
+      } else if (e.key === 'Escape') {
+        close(); syncInput();
+      }
+    });
+    input.addEventListener('blur', function () {
+      setTimeout(function () {
+        if (combo.contains(document.activeElement)) return;
+        // Набрали название целиком — выбрать этот кабинет.
+        if (!sel.value && input.value.trim()) {
+          var q = input.value.trim().toLowerCase();
+          var exact = items.filter(function (it) { return it.low === q; });
+          if (exact.length === 1) { sel.value = exact[0].id; sel.dispatchEvent(new Event('change')); }
+        }
+        close();
+        if (sel.value) syncInput();
+      }, 150);
+    });
+    // mousedown, а не click — чтобы поле не теряло фокус раньше выбора.
+    list.addEventListener('mousedown', function (e) {
+      var li = e.target.closest('li[role="option"]');
+      if (li) { e.preventDefault(); choose(Number(li.dataset.index)); }
+    });
+    toggle.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+      if (list.hidden) { render(''); open(); input.focus(); } else { close(); }
+    });
+    clear.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+      sel.value = ''; sel.dispatchEvent(new Event('change'));
+      input.value = ''; clear.hidden = true; combo.classList.remove('has-value');
+      render(''); open(); input.focus();
+    });
+    form.addEventListener('submit', function (e) {
+      if (!sel.value) {
+        e.preventDefault();
+        combo.classList.add('invalid');
+        hint.className = 'hint-line warn';
+        hint.textContent = 'Выберите кабинет из списка.';
+        input.focus();
+      }
+    });
+    syncInput();
+  })();
 
   // Способ оплаты активен, только если отмечено «Оплачено сразу».
   var paid = document.getElementById('paid-now');
