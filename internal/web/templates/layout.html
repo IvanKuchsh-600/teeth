@@ -2,16 +2,28 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{.Title}} · Zybi CRM</title>
-<link rel="stylesheet" href="/static/style.css">
+<meta name="theme-color" content="#111827">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Zybi">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="{{asset "/static/icons/favicon.svg"}}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{asset "/static/icons/apple-touch-icon.png"}}">
+<link rel="stylesheet" href="{{asset "/static/style.css"}}">
 </head>
-<body>
+<body class="{{with me}}{{if .IsOwner}}role-owner{{else}}role-courier{{end}} has-tabbar{{else}}guest{{end}}">
 <header class="topbar">
   <div class="wrap topbar-inner">
-    <a class="brand" href="{{with me}}{{if .IsCourier}}/my{{else}}/{{end}}{{else}}/login{{end}}">Zybi CRM</a>
+    <a class="brand" href="{{with me}}{{if .IsCourier}}/my{{else}}/{{end}}{{else}}/login{{end}}">
+      <img src="{{asset "/static/icons/favicon.svg"}}" alt="" width="28" height="28">
+      <span>Zybi CRM</span>
+    </a>
     {{with me}}
-    <nav>
+    <nav class="nav-desktop">
       {{if .IsOwner}}
       <a href="/" {{if eq $.Nav "dashboard"}}class="active"{{end}}>Сводка</a>
       <a href="/orders/new" {{if eq $.Nav "order"}}class="active"{{end}}>Принять работу</a>
@@ -25,17 +37,85 @@
       {{end}}
     </nav>
     <div class="userbox">
-      <a href="/account" {{if eq $.Nav "account"}}class="active"{{end}} title="Мой аккаунт">{{.Login}}</a>
-      <form method="post" action="/logout"><button class="btn small ghost">Выйти</button></form>
+      <a href="/account" class="userlink {{if eq $.Nav "account"}}active{{end}}" title="Мой аккаунт">
+        {{template "ico" "user"}}<span>{{.Login}}</span>
+      </a>
+      <form method="post" action="/logout" class="logout-desktop"><button class="btn small ghost">Выйти</button></form>
     </div>
     {{end}}
   </div>
 </header>
+
 <main class="wrap">
 {{template "content" .}}
 </main>
+
+{{with me}}
+<nav class="tabbar" aria-label="Меню">
+  {{if .IsOwner}}
+  <a href="/" class="{{if eq $.Nav "dashboard"}}active{{end}}">{{template "ico" "chart"}}<span>Сводка</span></a>
+  <a href="/routes" class="{{if eq $.Nav "routes"}}active{{end}}">{{template "ico" "truck"}}<span>Развоз</span></a>
+  <a href="/orders/new" class="tab-main {{if eq $.Nav "order"}}active{{end}}">{{template "ico" "plus"}}<span>Принять</span></a>
+  <a href="/technicians" class="{{if eq $.Nav "technicians"}}active{{end}}">{{template "ico" "building"}}<span>Кабинеты</span></a>
+  <details class="tab-more">
+    <summary class="{{if or (eq $.Nav "couriers") (eq $.Nav "settings") (eq $.Nav "users") (eq $.Nav "account")}}active{{end}}">{{template "ico" "more"}}<span>Ещё</span></summary>
+    <div class="more-menu">
+      <a href="/couriers">{{template "ico" "people"}}Курьеры</a>
+      <a href="/settings">{{template "ico" "tag"}}Цены</a>
+      <a href="/users">{{template "ico" "shield"}}Пользователи</a>
+      <a href="/account">{{template "ico" "user"}}Мой аккаунт · {{.Login}}</a>
+      <form method="post" action="/logout"><button>{{template "ico" "logout"}}Выйти</button></form>
+    </div>
+  </details>
+  {{else}}
+  <a href="/my" class="{{if eq $.Nav "my"}}active{{end}}">{{template "ico" "pin"}}<span>Мой маршрут</span></a>
+  <a href="/account" class="{{if eq $.Nav "account"}}active{{end}}">{{template "ico" "user"}}<span>Аккаунт</span></a>
+  {{end}}
+</nav>
+{{end}}
+
+<script>
+(function () {
+  // Приложение на телефоне (PWA).
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  }
+  // Меню «Ещё»: закрыть при нажатии мимо.
+  var more = document.querySelector('.tab-more');
+  if (more) document.addEventListener('click', function (e) {
+    if (more.open && !more.contains(e.target)) more.open = false;
+  });
+  // Кнопка не нажимается дважды, пока страница сохраняется.
+  document.addEventListener('submit', function (e) {
+    if (e.defaultPrevented) return;
+    var btn = e.submitter;
+    if (btn && btn.tagName === 'BUTTON') {
+      setTimeout(function () { btn.disabled = true; btn.classList.add('busy'); }, 0);
+    }
+  });
+  // При возврате кнопкой «Назад» снова включить кнопки.
+  window.addEventListener('pageshow', function () {
+    document.querySelectorAll('button.busy').forEach(function (b) { b.disabled = false; b.classList.remove('busy'); });
+  });
+})();
+</script>
 </body>
 </html>{{end}}
+
+{{define "ico"}}<svg class="ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{{- if eq . "chart"}}<path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/>
+{{- else if eq . "truck"}}<path d="M2 6h12v10H2zM14 9h4l4 4v3h-8"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>
+{{- else if eq . "plus"}}<path d="M12 5v14M5 12h14"/>
+{{- else if eq . "building"}}<path d="M4 21V5l8-3 8 3v16M2 21h20M9 21v-5h6v5M9 9h.01M15 9h.01M9 12.5h.01M15 12.5h.01"/>
+{{- else if eq . "more"}}<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>
+{{- else if eq . "user"}}<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>
+{{- else if eq . "people"}}<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.6c2.4.6 4 2.4 4 5.4"/>
+{{- else if eq . "tag"}}<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>
+{{- else if eq . "shield"}}<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>
+{{- else if eq . "logout"}}<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/>
+{{- else if eq . "pin"}}<path d="M12 21s-7-6.4-7-12a7 7 0 0 1 14 0c0 5.6-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>
+{{- else if eq . "phone"}}<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z"/>
+{{- end}}</svg>{{end}}
 
 {{define "orders_table"}}
 {{if .Orders}}
@@ -51,7 +131,7 @@
   </span>
 </form>
 <div class="table-scroll">
-<table>
+<table class="orders-table">
   <thead>
     <tr>
       <th class="check-col"><input type="checkbox" data-select-all title="Выбрать все"></th>
@@ -66,15 +146,15 @@
   <tbody>
   {{range .Orders}}
     <tr class="{{if .Paid}}row-paid{{else}}row-unpaid{{end}}">
-      <td class="check-col"><input type="checkbox" name="ids" value="{{.ID}}" form="bulk-orders" data-paid="{{.Paid}}"></td>
-      <td class="nowrap">{{date .ReceivedOn}}<div class="muted small" title="День развоза">развоз {{short .DeliverOn}}</div></td>
-      {{if $.ShowTech}}<td><a href="/technicians/{{.TechnicianID}}">{{.TechnicianName}}</a></td>{{end}}
-      <td>
+      <td class="check-col c-check"><input type="checkbox" name="ids" value="{{.ID}}" form="bulk-orders" data-paid="{{.Paid}}" aria-label="Выбрать"></td>
+      <td class="nowrap c-date">{{date .ReceivedOn}}<div class="muted small" title="День развоза">развоз {{short .DeliverOn}}</div></td>
+      {{if $.ShowTech}}<td class="c-tech"><a href="/technicians/{{.TechnicianID}}">{{.TechnicianName}}</a></td>{{end}}
+      <td class="c-items">
         {{range $i, $it := .Items}}{{if $i}}<br>{{end}}{{$it.ServiceName}} × {{$it.Quantity}} <span class="muted small">по {{money $it.UnitPrice}}</span>{{end}}
         {{if .Note}}<div class="muted small">{{.Note}}</div>{{end}}
       </td>
-      <td class="num nowrap">{{money .Total}}</td>
-      <td>
+      <td class="num nowrap c-sum">{{money .Total}}</td>
+      <td class="c-pay">
         <form method="post" action="/orders/payment">
           <input type="hidden" name="ids" value="{{.ID}}">
           <input type="hidden" name="return" value="{{$.Return}}">
@@ -87,7 +167,7 @@
           <noscript><button class="btn small">OK</button></noscript>
         </form>
       </td>
-      <td>
+      <td class="c-del">
         <form method="post" action="/orders/{{.ID}}/delete" onsubmit="return confirm('Удалить эту работу вместе с её оплатой?')">
           <input type="hidden" name="return" value="{{$.Return}}">
           <button class="btn-icon" title="Удалить">✕</button>
@@ -98,7 +178,7 @@
   </tbody>
   <tfoot>
     <tr>
-      <td colspan="{{if .ShowTech}}4{{else}}3{{end}}">Итого</td>
+      <td colspan="{{if .ShowTech}}4{{else}}3{{end}}" class="foot-label">Итого</td>
       <td class="num nowrap">{{money .Total}}</td>
       <td colspan="2">{{if positive .Unpaid}}<span class="warn">не оплачено {{money .Unpaid}}</span>{{end}}</td>
     </tr>
@@ -115,6 +195,7 @@
   function update() {
     var n = boxes.filter(function (b) { return b.checked; }).length;
     count.textContent = n;
+    form.classList.toggle('has-selection', n > 0);
     actions.forEach(function (b) { b.disabled = n === 0; });
     all.checked = n > 0 && n === boxes.length;
     all.indeterminate = n > 0 && n < boxes.length;
@@ -146,7 +227,7 @@
 {{define "payments_table"}}
 {{if .Payments}}
 <div class="table-scroll">
-<table>
+<table class="rtable">
   <thead>
     <tr>
       <th>Дата</th>
@@ -160,12 +241,12 @@
   <tbody>
   {{range .Payments}}
     <tr>
-      <td class="nowrap">{{date .PaidOn}}</td>
-      {{if $.ShowTech}}<td><a href="/technicians/{{.TechnicianID}}">{{.TechnicianName}}</a></td>{{end}}
-      <td class="num nowrap">{{money .Amount}}</td>
-      <td><span class="badge method-{{.Method}}">{{.Method.Label}}</span></td>
-      <td>{{.Note}}</td>
-      <td>
+      <td class="nowrap" data-label="Дата">{{date .PaidOn}}</td>
+      {{if $.ShowTech}}<td data-label="Кабинет"><a href="/technicians/{{.TechnicianID}}">{{.TechnicianName}}</a></td>{{end}}
+      <td class="num nowrap" data-label="Сумма"><strong>{{money .Amount}}</strong></td>
+      <td data-label="Способ"><span class="badge method-{{.Method}}">{{.Method.Label}}</span></td>
+      {{if .Note}}<td data-label="Комментарий">{{.Note}}</td>{{else}}<td class="m-hide"></td>{{end}}
+      <td class="m-end">
         {{if .OrderID}}
           <span class="muted small" title="Чтобы отменить, поставьте у работы «Не оплачено»">за работу</span>
         {{else}}
@@ -180,9 +261,9 @@
   </tbody>
   <tfoot>
     <tr>
-      <td colspan="{{if .ShowTech}}2{{else}}1{{end}}">Итого</td>
+      <td colspan="{{if .ShowTech}}2{{else}}1{{end}}" class="foot-label">Итого</td>
       <td class="num nowrap">{{money .Total}}</td>
-      <td colspan="3"></td>
+      <td colspan="3" class="m-hide"></td>
     </tr>
   </tfoot>
 </table>
@@ -235,8 +316,8 @@
       <div class="stop-head">
         <div>
           <a href="/technicians/{{.ID}}" class="stop-name">{{.Name}}</a>
-          {{if .Phone}}<a class="small nowrap" href="tel:{{.Phone}}">{{.Phone}}</a>{{end}}
           {{if eq .Billing "monthly"}}<span class="badge muted-badge">в конце месяца</span>{{end}}
+          {{if .Phone}}<a class="tel-link" href="tel:{{.Phone}}">{{template "ico" "phone"}}<span>{{.Phone}}</span></a>{{end}}
         </div>
         <div class="stop-money">
           {{if $route.Closed}}

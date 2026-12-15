@@ -5,13 +5,13 @@
 
 <section class="card narrow">
   <p class="muted">Новая цена применяется только к работам, принятым после изменения. Уже записанные работы считаются по старой цене.</p>
-  <table>
+  <table class="rtable">
     <thead><tr><th>Вид работы</th><th>Цена за единицу, ₸</th><th>Активен</th><th></th></tr></thead>
     <tbody>
     {{range .Services}}
       <tr>
-        <td>{{.Name}}</td>
-        <td colspan="3">
+        <td class="m-title">{{.Name}}</td>
+        <td colspan="3" class="m-full">
           <form method="post" action="/settings/services/{{.ID}}" class="inline-form">
             <input name="price" value="{{.UnitPrice.Int}}" inputmode="numeric" required class="price-input">
             <label class="check"><input type="checkbox" name="active" value="1" {{if .Active}}checked{{end}}> да</label>

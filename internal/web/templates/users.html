@@ -6,22 +6,22 @@
 
 <section class="card">
   <div class="table-scroll">
-  <table>
+  <table class="rtable">
     <thead><tr><th>Логин</th><th>Роль</th><th>Статус</th><th>Новый пароль</th><th></th></tr></thead>
     <tbody>
     {{range .Users}}
       <tr class="{{if not .Active}}row-off{{end}}">
-        <td><strong>{{.Login}}</strong>{{if eq .ID $me.ID}} <span class="muted small">(это вы)</span>{{end}}</td>
-        <td>{{.Role.Label}}{{if .CourierName}} · {{.CourierName}}{{end}}</td>
-        <td>{{if .Active}}работает{{else}}отключён{{end}}</td>
-        <td>
+        <td class="m-title"><strong>{{.Login}}</strong>{{if eq .ID $me.ID}} <span class="muted small">(это вы)</span>{{end}}</td>
+        <td data-label="Роль">{{.Role.Label}}{{if .CourierName}} · {{.CourierName}}{{end}}</td>
+        <td data-label="Статус">{{if .Active}}работает{{else}}отключён{{end}}</td>
+        <td class="m-full">
           <form method="post" action="/users/{{.ID}}/password" class="inline-form"
                 onsubmit="return confirm('Сменить пароль пользователю {{.Login}}? Он выйдет на всех устройствах.')">
             <input type="text" name="password" required minlength="6" placeholder="новый пароль" autocomplete="off">
             <button class="btn small">Сменить</button>
           </form>
         </td>
-        <td>
+        <td class="m-full">
           {{if ne .ID $me.ID}}
           <form method="post" action="/users/{{.ID}}/active">
             {{if .Active}}

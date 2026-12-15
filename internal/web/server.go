@@ -107,8 +107,14 @@ func NewServer(repo Repository, loc *time.Location, log *slog.Logger) (*Server, 
 // Handler возвращает маршрутизатор со всеми страницами.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("GET /static/", http.FileServerFS(staticFS))
+	mux.Handle("GET /static/", staticCache(http.FileServerFS(staticFS)))
 	mux.HandleFunc("GET /healthz", s.healthz)
+	// Приложение на телефоне (PWA): описание и service worker должны лежать в корне сайта.
+	mux.HandleFunc("GET /manifest.webmanifest", serveStatic("static/manifest.webmanifest", "application/manifest+json"))
+	mux.HandleFunc("GET /sw.js", serveStatic("static/sw.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/static/icons/favicon.svg", http.StatusMovedPermanently)
+	})
 
 	mux.HandleFunc("GET /setup", s.setupPage)
 	mux.HandleFunc("POST /setup", s.setup)
@@ -236,6 +242,33 @@ func (s *Server) recoverPanics(next http.Handler) http.Handler {
 				http.Error(w, "Внутренняя ошибка", http.StatusInternalServerError)
 			}
 		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+// serveStatic отдаёт встроенный файл по фиксированному адресу (без кэша — чтобы обновления доходили сразу).
+func serveStatic(name, contentType string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		data, err := staticFS.ReadFile(name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(data)
+	}
+}
+
+// staticCache: файлы с ?v=версия кэшируются надолго (версия меняется при каждом обновлении),
+// остальные — проверяются при каждом открытии.
+func staticCache(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("v") != "" {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		next.ServeHTTP(w, r)
 	})
 }

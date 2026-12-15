@@ -9,8 +9,9 @@
 
 <section class="card">
   {{if .Technicians}}
+  <input type="search" id="tech-filter" class="list-search" placeholder="Поиск кабинета…" autocomplete="off">
   <div class="table-scroll">
-  <table>
+  <table class="rtable tech-table" id="tech-table">
     <thead>
       <tr>
         <th>Кабинет</th>
@@ -25,15 +26,15 @@
     </thead>
     <tbody>
     {{range .Technicians}}
-      <tr>
-        <td><a href="/technicians/{{.ID}}">{{.Name}}</a></td>
-        <td class="nowrap">{{.Phone}}</td>
-        <td class="nowrap">{{if .CourierName}}{{.CourierName}}{{else}}<span class="warn">не назначен</span>{{end}}</td>
-        <td class="nowrap">{{.Billing.Label}}</td>
-        <td class="num nowrap">{{money .Accrued}}</td>
-        <td class="num nowrap">{{money .Paid}}</td>
-        <td class="num nowrap">{{if positive .Overdue}}<span class="warn">{{money .Overdue}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
-        <td class="num nowrap">
+      <tr data-name="{{lower .Name}}">
+        <td class="m-title"><a href="/technicians/{{.ID}}">{{.Name}}</a></td>
+        <td class="nowrap" data-label="Телефон">{{if .Phone}}<a href="tel:{{.Phone}}">{{.Phone}}</a>{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="nowrap" data-label="Курьер">{{if .CourierName}}{{.CourierName}}{{else}}<span class="warn">не назначен</span>{{end}}</td>
+        <td class="nowrap" data-label="Расчёт">{{.Billing.Label}}</td>
+        <td class="num nowrap" data-label="Работ на сумму">{{money .Accrued}}</td>
+        <td class="num nowrap" data-label="Оплачено">{{money .Paid}}</td>
+        <td class="num nowrap" data-label="Должен">{{if positive .Overdue}}<strong class="warn">{{money .Overdue}}</strong>{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="num nowrap" data-label="Срок не наступил">
           {{if positive .Pending}}{{money .Pending}}
           {{else if negative .Debt}}<span class="ok">аванс {{money (neg .Debt)}}</span>
           {{else}}<span class="muted">—</span>{{end}}
@@ -43,6 +44,16 @@
     </tbody>
   </table>
   </div>
+  <script>
+  (function () {
+    var input = document.getElementById('tech-filter');
+    var rows = document.querySelectorAll('#tech-table tbody tr');
+    input.addEventListener('input', function () {
+      var q = input.value.trim().toLowerCase();
+      rows.forEach(function (row) { row.hidden = q && row.dataset.name.indexOf(q) === -1; });
+    });
+  })();
+  </script>
   {{else}}
   <p class="muted">Пока нет ни одного кабинета. Добавьте первый ниже или прямо при приёме работы.</p>
   {{end}}

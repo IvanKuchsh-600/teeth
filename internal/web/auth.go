@@ -43,7 +43,8 @@ var courierAllowed = map[string]bool{
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
-		if path == "/healthz" || strings.HasPrefix(path, "/static/") {
+		if path == "/healthz" || strings.HasPrefix(path, "/static/") ||
+			path == "/manifest.webmanifest" || path == "/sw.js" || path == "/favicon.ico" {
 			next.ServeHTTP(w, r)
 			return
 		}

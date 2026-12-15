@@ -1,7 +1,10 @@
 package web
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io/fs"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -22,7 +25,28 @@ func monthLabel(t time.Time) string {
 	return fmt.Sprintf("%s %d", monthsNominative[t.Month()-1], t.Year())
 }
 
+// assetVersion — хеш всех статических файлов: меняется при обновлении, и телефоны
+// сразу берут новые стили, а не старые из кэша.
+var assetVersion = func() string {
+	h := sha256.New()
+	_ = fs.WalkDir(staticFS, "static", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := staticFS.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		h.Write([]byte(path))
+		h.Write(data)
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil))[:10]
+}()
+
 var templateFuncs = template.FuncMap{
+	// asset — адрес статического файла с версией: "/static/style.css" → "/static/style.css?v=…".
+	"asset": func(path string) string { return path + "?v=" + assetVersion },
 	"money":   func(m domain.Money) string { return m.String() },
 	"date":    func(t time.Time) string { return t.Format("02.01.2006") },
 	"short":   func(t time.Time) string { return weekdaysShort[t.Weekday()] + " " + t.Format("02.01") },
