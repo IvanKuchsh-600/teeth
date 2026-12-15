@@ -314,24 +314,24 @@ details.partial[open] summary::after { content: " ▴"; }
   .orders-table thead { display: none; }
   .orders-table, .orders-table tbody, .orders-table tfoot { display: block; }
   .orders-table tbody tr {
-    display: grid; grid-template-columns: 36px 1fr auto; column-gap: 8px; row-gap: 2px;
+    display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px;
     grid-template-areas: "check date del" "check tech tech" "check items items" "check sum pay";
     border: 1px solid var(--border); border-radius: 12px; padding: 10px 10px 10px 8px; margin-bottom: 8px; background: #fff;
   }
   .orders-table tbody tr:hover { background: #fff; }
   .orders-table tbody tr.row-unpaid { border-left: 4px solid var(--warn-line); }
   .orders-table tr.row-unpaid td:first-child { box-shadow: none; }
-  .orders-table td { border: 0; padding: 0; }
+  .orders-table td { border: 0; padding: 0; min-width: 0; overflow-wrap: anywhere; }
   .orders-table .c-check { grid-area: check; padding-top: 2px; }
   .orders-table .c-date { grid-area: date; font-weight: 600; white-space: normal; }
   .orders-table .c-date div { display: inline; margin-left: 6px; font-weight: 400; }
   .orders-table .c-tech { grid-area: tech; font-weight: 600; }
   .orders-table .c-items { grid-area: items; font-size: 15px; }
   .orders-table .c-sum { grid-area: sum; align-self: center; text-align: left; font-weight: 700; font-size: 17px; }
-  .orders-table .c-pay { grid-area: pay; justify-self: end; }
+  .orders-table .c-pay { grid-area: pay; justify-self: end; align-self: center; min-width: 0; }
   .orders-table .c-del { grid-area: del; justify-self: end; }
-  .orders-table .btn-icon { padding: 6px 10px; font-size: 18px; }
-  .orders-table .pay-select { min-height: 40px; max-width: 190px; }
+  .orders-table .btn-icon { padding: 4px 8px; font-size: 17px; }
+  .orders-table .pay-select { min-height: 38px; width: 168px; max-width: 100%; text-overflow: ellipsis; }
   .orders-table tfoot tr { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; padding: 8px 4px; }
   .orders-table tfoot td { border: 0; padding: 0; }
   .orders-table tfoot td:empty { display: none; }
@@ -342,8 +342,10 @@ details.partial[open] summary::after { content: " ▴"; }
     position: sticky; bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 8px); z-index: 20;
     background: #fff; box-shadow: 0 6px 24px rgba(15, 23, 42, .18); border-color: var(--accent);
   }
-  .bulk-actions { margin-left: 0; width: 100%; }
-  .bulk-actions .btn { flex: 1; }
+  .bulk-actions { margin-left: 0; width: 100%; display: none; }
+  .bulk-bar.has-selection .bulk-actions { display: flex; }
+  .bulk-actions .btn { flex: 1 1 auto; }
+  .bulk-bar [data-select-unpaid] { margin-left: auto; }
 
   /* Развоз: крупные кнопки, всё в одну колонку */
   .stop { padding: 12px; gap: 8px; }
@@ -431,4 +433,24 @@ details.partial[open] summary::after { content: " ▴"; }
 @media (max-width: 760px) {
   .combo-list { max-height: 50vh; }
   .combo-list li[role="option"] { padding: 12px 10px; }
+}
+
+/* Узкие телефоны (большинство Android и iPhone: 360–430 точек) */
+@media (max-width: 430px) {
+  .wrap { padding: 0 10px; }
+  .card { padding: 12px; }
+  .orders-table tbody tr { padding: 10px 8px 10px 6px; column-gap: 6px; }
+  .orders-table .c-date div { display: block; margin: 0; }
+  .orders-table .c-sum { font-size: 16px; }
+  .orders-table .pay-select { width: 150px; font-size: 15px; padding: 4px 6px; }
+  .bulk-bar { padding: 6px 8px; }
+  .bulk-bar .btn.small { padding: 6px 10px; font-size: 14px; }
+  .orders-table tfoot tr { font-size: 15px; }
+  /* Даты: стрелки и поле в ряд, кнопка «Сегодня/Ближайший» — строкой ниже */
+  .date-nav { flex-wrap: wrap; }
+  .date-nav input[type="date"] { flex: 1 1 0; }
+  .date-nav > a.btn:not([title]) { flex: 1 1 100%; }
+  .stop-head, .stop-money, .debt-info { overflow-wrap: anywhere; }
+  .rtable td { flex-wrap: wrap; }
+  .more-menu { right: 6px; min-width: 210px; }
 }
