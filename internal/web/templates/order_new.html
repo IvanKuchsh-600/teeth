@@ -8,7 +8,7 @@
     <label>Кабинет
       <select name="technician_id" id="technician">
         <option value="">— выберите —</option>
-        {{range .Technicians}}<option value="{{.ID}}" data-billing="{{.Billing}}" data-courier="{{.CourierName}}" {{if eq .ID $.Form.TechnicianID}}selected{{end}}>{{.Name}}</option>{{end}}
+        {{range .Technicians}}<option value="{{.ID}}" data-billing="{{.Billing}}" data-deliverer="{{.CourierName}}" {{if eq .ID $.Form.TechnicianID}}selected{{end}}>{{.Name}}</option>{{end}}
       </select>
     </label>
     <label>…или новый кабинет
@@ -98,7 +98,7 @@
     newBilling.hidden = !fresh.value.trim();
     var opt = sel.options[sel.selectedIndex];
     var billing = opt && opt.dataset.billing;
-    var courier = opt && opt.dataset.courier;
+    var courier = opt && opt.dataset.deliverer;
     var text = '';
     hint.className = 'hint-line';
     if (billing === 'monthly') {
