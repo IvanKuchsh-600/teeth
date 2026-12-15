@@ -383,3 +383,18 @@ details.partial[open] summary::after { content: " ▴"; }
 @media (display-mode: standalone) {
   .topbar { padding-top: max(env(safe-area-inset-top, 0px), 4px); }
 }
+
+/* Ссылка на адрес кабинета (2ГИС) */
+.stop-links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+.map-link { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 600; color: #15803d; white-space: nowrap; }
+.map-link .ico { width: 17px; height: 17px; }
+.map-mini { display: inline-flex; vertical-align: middle; color: #15803d; margin-left: 4px; }
+.map-mini .ico { width: 18px; height: 18px; }
+.page-head .map-link { margin-top: 6px; }
+@media (max-width: 760px) {
+  .stop-links { gap: 8px; margin-top: 6px; }
+  .stop-links .tel-link { margin: 0; }
+  .stop-links .map-link {
+    padding: 8px 12px; border: 1px solid #86efac; border-radius: 8px; background: #f0fdf4; font-size: 15px;
+  }
+}

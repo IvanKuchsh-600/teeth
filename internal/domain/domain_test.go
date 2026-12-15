@@ -176,6 +176,23 @@ func TestRouteStopDebts(t *testing.T) {
 	}
 }
 
+func TestMapURL(t *testing.T) {
+	pasted := "Магжан, стоматология\nулица Абая, 10\nhttps://go.2gis.com/abc123 "
+	if got := ExtractURL(pasted); got != "https://go.2gis.com/abc123" {
+		t.Errorf("ExtractURL = %q", got)
+	}
+	tech := Technician{Name: "Магжан", Billing: BillingImmediate, MapURL: pasted}
+	tech.Normalize()
+	if err := tech.Validate(); err != nil || !tech.Is2GIS() {
+		t.Errorf("ссылка 2ГИС: %v, 2gis=%v", err, tech.Is2GIS())
+	}
+	bad := Technician{Name: "X", Billing: BillingImmediate, MapURL: "javascript:alert(1)"}
+	bad.Normalize()
+	if bad.Validate() == nil {
+		t.Error("javascript: не должна проходить")
+	}
+}
+
 func TestUserValidation(t *testing.T) {
 	if err := ValidateLogin("ivan.k-1"); err != nil {
 		t.Errorf("ivan.k-1: %v", err)

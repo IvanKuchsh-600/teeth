@@ -5,6 +5,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -204,9 +205,39 @@ type Technician struct {
 	Phone       string
 	Note        string
 	Billing     Billing
+	MapURL      string // ссылка на адрес в 2ГИС (или другой карте)
 	CourierID   int64  // 0 — курьер не назначен
 	CourierName string // только для чтения
 	CreatedAt   time.Time
+}
+
+// ExtractURL достаёт ссылку из вставленного текста: 2ГИС при «Поделиться»
+// копирует название и адрес вместе со ссылкой.
+func ExtractURL(s string) string {
+	s = strings.TrimSpace(s)
+	i := strings.Index(s, "https://")
+	if i < 0 {
+		i = strings.Index(s, "http://")
+	}
+	if i < 0 {
+		return s
+	}
+	s = s[i:]
+	if j := strings.IndexAny(s, " \t\r\n"); j >= 0 {
+		s = s[:j]
+	}
+	return s
+}
+
+// Is2GIS — ссылка ведёт на 2ГИС.
+func (t Technician) Is2GIS() bool {
+	u, err := url.Parse(t.MapURL)
+	if err != nil {
+		return false
+	}
+	h := strings.ToLower(u.Hostname())
+	return h == "2gis.kz" || h == "2gis.ru" || h == "2gis.com" || strings.HasSuffix(h, ".2gis.kz") ||
+		strings.HasSuffix(h, ".2gis.ru") || strings.HasSuffix(h, ".2gis.com")
 }
 
 // Normalize обрезает пробелы в полях и ставит тип расчёта по умолчанию.
@@ -214,6 +245,7 @@ func (t *Technician) Normalize() {
 	t.Name = strings.Join(strings.Fields(t.Name), " ")
 	t.Phone = strings.TrimSpace(t.Phone)
 	t.Note = strings.TrimSpace(t.Note)
+	t.MapURL = ExtractURL(t.MapURL)
 	if t.Billing == "" {
 		t.Billing = BillingImmediate
 	}
@@ -234,6 +266,14 @@ func (t Technician) Validate() error {
 		return Invalid("телефон слишком длинный")
 	case utf8.RuneCountInString(t.Note) > 500:
 		return Invalid("заметка слишком длинная (максимум 500 символов)")
+	case len(t.MapURL) > 1000:
+		return Invalid("ссылка на карту слишком длинная")
+	}
+	if t.MapURL != "" {
+		u, err := url.Parse(t.MapURL)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return Invalid("ссылка на карту должна начинаться с https:// — скопируйте её в 2ГИС кнопкой «Поделиться»")
+		}
 	}
 	return nil
 }

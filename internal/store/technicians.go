@@ -29,7 +29,7 @@ WITH ot AS (
       FROM orders o
      WHERE o.received_on <= $1::date
 )
-SELECT t.id, t.name, t.phone, t.note, t.billing, t.courier_id, COALESCE(c.name, ''), t.created_at,
+SELECT t.id, t.name, t.phone, t.note, t.billing, t.map_url, t.courier_id, COALESCE(c.name, ''), t.created_at,
        COALESCE((SELECT SUM(ot.total) FROM ot WHERE ot.technician_id = t.id), 0)::bigint AS accrued,
        COALESCE((SELECT SUM(p.amount) FROM payments p
                   WHERE p.technician_id = t.id AND p.paid_on <= $1::date), 0)::bigint AS paid,
@@ -49,7 +49,7 @@ SELECT t.id, t.name, t.phone, t.note, t.billing, t.courier_id, COALESCE(c.name, 
 func scanBalance(row pgx.Row) (domain.TechnicianBalance, error) {
 	var b domain.TechnicianBalance
 	var courierID *int64
-	err := row.Scan(&b.ID, &b.Name, &b.Phone, &b.Note, &b.Billing, &courierID, &b.CourierName, &b.CreatedAt,
+	err := row.Scan(&b.ID, &b.Name, &b.Phone, &b.Note, &b.Billing, &b.MapURL, &courierID, &b.CourierName, &b.CreatedAt,
 		&b.Accrued, &b.Paid, &b.Unpaid, &b.UnpaidDue, &b.Credit)
 	if courierID != nil {
 		b.CourierID = *courierID
@@ -100,8 +100,8 @@ func (s *Store) CreateTechnician(ctx context.Context, t domain.Technician) (int6
 	}
 	var id int64
 	err := s.pool.QueryRow(ctx,
-		`INSERT INTO technicians (name, phone, note, billing, courier_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		t.Name, t.Phone, t.Note, t.Billing, nullID(t.CourierID)).Scan(&id)
+		`INSERT INTO technicians (name, phone, note, billing, courier_id, map_url) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		t.Name, t.Phone, t.Note, t.Billing, nullID(t.CourierID), t.MapURL).Scan(&id)
 	if isUniqueViolation(err) {
 		return 0, domain.Invalid("кабинет «%s» уже есть в списке", t.Name)
 	}
@@ -118,8 +118,8 @@ func (s *Store) UpdateTechnician(ctx context.Context, t domain.Technician) error
 		return err
 	}
 	tag, err := s.pool.Exec(ctx,
-		`UPDATE technicians SET name = $2, phone = $3, note = $4, billing = $5, courier_id = $6 WHERE id = $1`,
-		t.ID, t.Name, t.Phone, t.Note, t.Billing, nullID(t.CourierID))
+		`UPDATE technicians SET name = $2, phone = $3, note = $4, billing = $5, courier_id = $6, map_url = $7 WHERE id = $1`,
+		t.ID, t.Name, t.Phone, t.Note, t.Billing, nullID(t.CourierID), t.MapURL)
 	if isUniqueViolation(err) {
 		return domain.Invalid("кабинет «%s» уже есть в списке", t.Name)
 	}

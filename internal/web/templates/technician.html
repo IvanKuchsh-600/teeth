@@ -8,6 +8,7 @@
       {{if .Tech.Phone}} · {{.Tech.Phone}}{{end}}
     </div>
     {{if .Tech.Note}}<div class="muted small">{{.Tech.Note}}</div>{{end}}
+    {{if .Tech.MapURL}}<a class="map-link" href="{{.Tech.MapURL}}" target="_blank" rel="noopener">{{template "ico" "map"}}<span>{{if .Tech.Is2GIS}}Адрес в 2ГИС{{else}}Адрес на карте{{end}}</span></a>{{end}}
   </div>
   <a class="btn primary" href="/orders/new?technician_id={{.Tech.ID}}">+ Принять работу</a>
 </div>
@@ -72,6 +73,11 @@
   <form method="post" action="/technicians/{{.Tech.ID}}/edit" class="form">
     <label>Название <input name="name" value="{{.Tech.Name}}" required maxlength="100"></label>
     <label>Телефон <input name="phone" value="{{.Tech.Phone}}" maxlength="50" inputmode="tel"></label>
+    <label>Ссылка на адрес (2ГИС)
+      <input name="map_url" value="{{.Tech.MapURL}}" maxlength="1000" inputmode="url" autocomplete="off"
+             placeholder="https://go.2gis.com/…">
+      <span class="hint-line">В 2ГИС откройте кабинет → «Поделиться» → «Копировать» и вставьте сюда.</span>
+    </label>
     <label>Курьер
       <select name="courier_id">
         <option value="">— не назначен —</option>

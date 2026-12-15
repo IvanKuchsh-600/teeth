@@ -11,7 +11,7 @@ import (
 
 // Кабинеты курьера $1 на день маршрута $2: получено по маршруту, есть ли работа на развоз, отметка.
 const routeStopsSQL = `
-SELECT t.id, t.name, t.phone, t.note, t.billing, t.created_at,
+SELECT t.id, t.name, t.phone, t.note, t.billing, t.map_url, t.created_at,
        COALESCE((SELECT SUM(p.amount) FROM payments p
                   WHERE p.technician_id = t.id AND p.route_date = $2::date), 0)::bigint AS collected,
        EXISTS (SELECT 1 FROM orders o WHERE o.technician_id = t.id AND o.deliver_on = $2::date) AS has_delivery,
@@ -88,7 +88,7 @@ func (s *Store) Route(ctx context.Context, courierID int64, date time.Time) (dom
 		var st domain.RouteStop
 		var mark, method *string
 		var amount *int64
-		if err := rows.Scan(&st.ID, &st.Name, &st.Phone, &st.Note, &st.Billing, &st.CreatedAt,
+		if err := rows.Scan(&st.ID, &st.Name, &st.Phone, &st.Note, &st.Billing, &st.MapURL, &st.CreatedAt,
 			&st.Collected, &st.HasDelivery, &mark, &amount, &method); err != nil {
 			rows.Close()
 			return r, err

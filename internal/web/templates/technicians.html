@@ -27,7 +27,7 @@
     <tbody>
     {{range .Technicians}}
       <tr data-name="{{lower .Name}}">
-        <td class="m-title"><a href="/technicians/{{.ID}}">{{.Name}}</a></td>
+        <td class="m-title"><a href="/technicians/{{.ID}}">{{.Name}}</a>{{if .MapURL}} <a class="map-mini" href="{{.MapURL}}" target="_blank" rel="noopener" title="Адрес на карте">{{template "ico" "map"}}</a>{{end}}</td>
         <td class="nowrap" data-label="Телефон">{{if .Phone}}<a href="tel:{{.Phone}}">{{.Phone}}</a>{{else}}<span class="muted">—</span>{{end}}</td>
         <td class="nowrap" data-label="Курьер">{{if .CourierName}}{{.CourierName}}{{else}}<span class="warn">не назначен</span>{{end}}</td>
         <td class="nowrap" data-label="Расчёт">{{.Billing.Label}}</td>
@@ -64,6 +64,11 @@
   <form method="post" action="/technicians" class="form">
     <label>Название <input name="name" required maxlength="100"></label>
     <label>Телефон <input name="phone" maxlength="50" inputmode="tel"></label>
+    <label>Ссылка на адрес (2ГИС)
+      <input name="map_url" value="" maxlength="1000" inputmode="url" autocomplete="off"
+             placeholder="https://go.2gis.com/…">
+      <span class="hint-line">В 2ГИС откройте кабинет → «Поделиться» → «Копировать» и вставьте сюда.</span>
+    </label>
     <label>Курьер
       <select name="courier_id">
         <option value="">— не назначен —</option>

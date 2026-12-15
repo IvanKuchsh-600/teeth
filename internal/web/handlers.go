@@ -333,6 +333,7 @@ func technicianFromForm(r *http.Request) domain.Technician {
 		Name:      r.PostFormValue("name"),
 		Phone:     r.PostFormValue("phone"),
 		Note:      r.PostFormValue("note"),
+		MapURL:    r.PostFormValue("map_url"),
 		Billing:   domain.Billing(r.PostFormValue("billing")),
 		CourierID: courierID,
 	}
