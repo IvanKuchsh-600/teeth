@@ -1,0 +1,76 @@
+# Запуск CRM на сервере: приложение + база + Caddy (HTTPS) + ежедневные копии базы.
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Настройки — в файле .env (образец: .env.prod.example). Подробно: docs/DEPLOY.md
+name: zybi
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-zybi}
+      POSTGRES_USER: ${POSTGRES_USER:-zybi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+      TZ: ${APP_TIMEZONE:-Asia/Almaty}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Порт базы наружу НЕ открыт: к ней подключается только приложение внутри Docker.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-zybi}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-zybi}?sslmode=disable
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Almaty}
+      AUTO_CLOSE_HOUR: ${AUTO_CLOSE_HOUR:-17}
+      HTTP_ADDR: ":8080"
+      TRUST_PROXY: "1"
+    # Наружу приложение не открыто — только через Caddy (HTTPS).
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      DOMAIN: ${DOMAIN:?задайте DOMAIN в .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-zybi}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-zybi}
+      TZ: ${APP_TIMEZONE:-Asia/Almaty}
+      BACKUP_HOUR: ${BACKUP_HOUR:-03}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    entrypoint: ["sh", "/backup.sh"]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

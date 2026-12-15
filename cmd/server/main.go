@@ -50,6 +50,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	srv.TrustProxy = cfg.TrustProxy
 
 	httpSrv := &http.Server{
 		Addr:              cfg.HTTPAddr,

@@ -16,6 +16,8 @@ type Config struct {
 	Location    *time.Location
 	// AutoCloseHour — в котором часу незакрытые маршруты дня закрываются сами (0–23).
 	AutoCloseHour int
+	// TrustProxy — приложение стоит за HTTPS-прокси (на сервере), см. web.Server.TrustProxy.
+	TrustProxy bool
 }
 
 // Load читает настройки из окружения.
@@ -38,6 +40,7 @@ func Load() (Config, error) {
 		return cfg, fmt.Errorf("AUTO_CLOSE_HOUR должен быть числом от 0 до 23")
 	}
 	cfg.AutoCloseHour = hour
+	cfg.TrustProxy = os.Getenv("TRUST_PROXY") == "1"
 	return cfg, nil
 }
 

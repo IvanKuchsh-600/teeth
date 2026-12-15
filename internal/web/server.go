@@ -80,6 +80,9 @@ type Server struct {
 	pages    map[string]*template.Template // не исполняются: для каждого запроса делается копия
 	limiter  *auth.Limiter
 	hasUsers atomic.Bool // хотя бы один пользователь заведён (иначе — первая настройка)
+
+	// TrustProxy — сайт работает за HTTPS-прокси (Caddy): адрес пользователя брать из X-Forwarded-For.
+	TrustProxy bool
 }
 
 // NewServer подготавливает шаблоны страниц.

@@ -196,7 +196,17 @@ func homeFor(u *domain.User) string {
 	return "/"
 }
 
-func clientIP(r *http.Request) string {
+// clientIP — адрес пользователя. За HTTPS-прокси (Caddy) настоящий адрес — последний
+// в X-Forwarded-For (его дописывает сам прокси); верим ему, только если включён TrustProxy.
+func (s *Server) clientIP(r *http.Request) string {
+	if s.TrustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			if ip := strings.TrimSpace(parts[len(parts)-1]); net.ParseIP(ip) != nil {
+				return ip
+			}
+		}
+	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr
@@ -269,7 +279,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	login := domain.NormalizeLogin(r.PostFormValue("login"))
 	password := r.PostFormValue("password")
 	page := authPage{base: base{"Вход", ""}, Login: login}
-	key := clientIP(r) + "|" + login
+	key := s.clientIP(r) + "|" + login
 
 	if blocked, left := s.limiter.Blocked(key); blocked {
 		page.Error = fmt.Sprintf("Слишком много неудачных попыток. Попробуйте через %d мин.", int(left.Minutes())+1)
@@ -289,7 +299,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok {
 		s.limiter.Fail(key)
-		s.log.Warn("неудачный вход", "login", login, "ip", clientIP(r))
+		s.log.Warn("неудачный вход", "login", login, "ip", s.clientIP(r))
 		page.Error = "Неверный логин или пароль."
 		s.render(w, r, http.StatusUnauthorized, "login.html", page)
 		return
