@@ -214,10 +214,10 @@ details.partial[open] summary::after { content: " ▴"; }
 
   /* Поля ввода 16px — иначе iPhone приближает страницу при нажатии */
   input, select, .btn { font-size: 16px; }
-  input, select { min-height: 40px; padding: 6px 10px; }
-  .btn { min-height: 42px; padding: 8px 14px; }
-  .btn.small { min-height: 36px; padding: 6px 12px; font-size: 15px; }
-  .check-col input, label.check input { width: 22px; height: 22px; }
+  input, select { min-height: 44px; }
+  .btn { min-height: 44px; padding: 10px 16px; }
+  .btn.small { min-height: 40px; padding: 8px 12px; font-size: 15px; }
+  .check-col input, label.check input { width: 24px; height: 24px; }
 
   /* Шапка: только логотип и аккаунт */
   .topbar-inner { min-height: 52px; gap: 12px; }
@@ -285,15 +285,8 @@ details.partial[open] summary::after { content: " ▴"; }
   .form .actions .btn, .auth-card .btn.primary { flex: 1; }
   .inline-form > input:not([type="hidden"]):not([type="checkbox"]):not(.price-input),
   .inline-form > select { flex: 1 1 160px; }
-  .form { gap: 10px; }
-  label { gap: 2px; }
-  fieldset { padding: 4px 12px 6px; }
-  .choice label { flex: 1 1 auto; justify-content: center; min-height: 40px; padding: 6px 12px; }
-  .pay-box { padding: 8px 12px; gap: 8px; }
-  .qty-row { padding: 4px 0; gap: 10px; font-size: 15px; }
-  .qty-row + .qty-row { border-top: 1px solid #f1f2f4; }
-  .qty-row input { width: 64px; min-height: 36px; padding: 4px 6px; text-align: center; font-size: 16px; }
-  .total-line { font-size: 17px; }
+  .choice label { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+  .qty-row input { width: 96px; }
   .auth-card { margin: 16px auto; }
 
   /* Таблицы-карточки (.rtable): каждая строка — карточка «подпись — значение» */
